@@ -557,6 +557,16 @@ FILE_ARTIFACT_ID="$(printf '%s' "$file_artifact" | jget artifact.id)"
   && bad "un artefacto se descargó sin autenticar" \
   || ok "sin sesión ni token, el artefacto no se entrega"
 
+# P0-01: un artefacto HTML se descarga; el navegador no lo interpreta.
+html_id="$(auth_api -X POST "$BASE/api/v1/runs/$RUN_ID/artifacts" -H 'Content-Type: application/json' \
+  -d '{"name":"x.html","kind":"text","mimeType":"text/html","content":"<script>1</script>"}' | jget artifact.id)"
+html_headers="$(curl -fsS -D - -o /dev/null -b "$JAR" "$BASE/api/artifacts/$html_id")"
+printf '%s' "$html_headers" | grep -qi '^content-type: application/octet-stream' \
+  && printf '%s' "$html_headers" | grep -qi '^content-disposition: attachment' \
+  && printf '%s' "$html_headers" | grep -qi '^content-security-policy:.*sandbox' \
+  && ok "un artefacto HTML se entrega como descarga aislada" \
+  || bad "un artefacto HTML se sirve de forma ejecutable"
+
 closed="$(auth_api -X PATCH "$BASE/api/v1/runs/$RUN_ID" -H 'Content-Type: application/json' \
   -d '{"status":"succeeded","output":"3 hosts sin parchear"}')"
 [ "$(printf '%s' "$closed" | jget run.status)" = "succeeded" ] && ok "el run se cierra" || bad "no se cerró el run"
@@ -567,7 +577,7 @@ detail="$(auth_api "$BASE/api/v1/runs/$RUN_ID")"
 [ "$(printf '%s' "$detail" | jget logs.2.message)" = "Informe listo" ] \
   && ok "el detalle trae los 3 logs en orden" || bad "los logs no están completos"
 [ "$(printf '%s' "$detail" | jget artifacts.1.name)" = "detalle.txt" ] \
-  && ok "y los 2 artefactos" || bad "faltan artefactos en el detalle"
+  && ok "y los artefactos" || bad "faltan artefactos en el detalle"
 
 [ "$(curl -fsS -b "$JAR" "$BASE/api/delegations/$DELEGATION_ID" | jget delegation.status)" = "completed" ] \
   && ok "cerrar el run completa la delegación" || bad "la delegación no siguió al run"

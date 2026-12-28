@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isValidMimeType } from '@/lib/mime';
+
 import { isAgentScope } from '@/lib/agent-token';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/constants';
 import { parseRecurrence } from '@/lib/recurrence';
@@ -412,7 +414,12 @@ export const artifactCreateSchema = z
   .object({
     name: z.string().trim().min(1).max(255),
     kind: z.enum(['file', 'text', 'url']).default('text'),
-    mimeType: z.string().trim().max(120).nullish(),
+    mimeType: z
+      .string()
+      .trim()
+      .max(120)
+      .refine((value) => value === '' || isValidMimeType(value), 'Tipo MIME no válido')
+      .nullish(),
     /** Inline body for `kind = 'text'` or `kind = 'url'`. */
     content: z.string().max(200_000).nullish(),
     /** Base64 body for `kind = 'file'`. */
