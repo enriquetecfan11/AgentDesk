@@ -87,6 +87,21 @@ antiguo debe seguir mostrando algo útil.
 
 ---
 
+## Qué puede hacer un agente
+
+REST v1 y MCP aplican la misma política (`lib/domain/authorization.ts`):
+
+- Solo cambia tareas asignadas a él o reclamadas, y nunca con el lease vivo de otro (`403`).
+- No cambia `autonomy` ni asigna trabajo a otro agente (`403`).
+- Una operación retenida responde `202 {status:"pending_approval", approvalId}`. Al aprobarla,
+  repite **la misma petición** (o la editada): se ejecuta una sola vez.
+- Borrar una tarea siempre pide aprobación. Solo puede borrar notas que él escribió.
+- Delegar siempre pide aprobación; `taskId` es obligatorio.
+- Una delegación sin aprobar solo se puede rechazar o cancelar. Transiciones:
+  `pending → accepted → in_progress → completed`, con `failed → in_progress` para reintentar.
+- Una acción externa (`request_approval`) se gasta con `consume_approval` justo antes de ejecutarla.
+- Los artefactos se descargan como contenido inerte; solo el texto pasivo se ve en el navegador.
+
 ## Aprobaciones
 
 Una aprobación es **una acción que un agente quiso hacer y no puede hacer sola**. Se crea

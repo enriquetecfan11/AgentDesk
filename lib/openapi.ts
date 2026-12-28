@@ -398,6 +398,7 @@ export function buildOpenApi(baseUrl: string) {
             'Scope `tasks:write`. Si no se indica otra cosa, la tarea queda asignada al propio agente, que es lo que la hace aparecer en su cola.',
           requestBody: jsonBody('TaskCreate'),
           responses: {
+            202: { description: 'Retenida: espera la aprobación de una persona (`status`, `approvalId`). Repite la misma petición cuando la apruebe.' },
             201: jsonResponse('Tarea creada', 'TaskEnvelope'),
             401: errors[401],
             403: errors[403],
@@ -427,6 +428,7 @@ export function buildOpenApi(baseUrl: string) {
           parameters: [taskIdParam],
           requestBody: jsonBody('TaskUpdate'),
           responses: {
+            202: { description: 'Retenida: espera la aprobación de una persona (`status`, `approvalId`). Repite la misma petición cuando la apruebe.' },
             200: jsonResponse('Tarea actualizada', 'TaskEnvelope'),
             401: errors[401],
             403: errors[403],
@@ -440,6 +442,7 @@ export function buildOpenApi(baseUrl: string) {
           summary: 'Borra una tarea',
           parameters: [taskIdParam],
           responses: {
+            202: { description: 'Retenida: espera la aprobación de una persona (`status`, `approvalId`). Repite la misma petición cuando la apruebe.' },
             200: jsonResponse('Confirmación', 'Ok'),
             401: errors[401],
             403: errors[403],
@@ -681,10 +684,11 @@ export function buildOpenApi(baseUrl: string) {
           tags: ['Delegaciones'],
           operationId: 'createDelegation',
           summary: 'Delega trabajo en otro agente',
-          description: 'Scope `delegations:write`.',
+          description:
+            'Scope `delegations:write`. No crea nada todavía: pide aprobación. `taskId` es obligatorio y `requiresApproval` se ignora.',
           requestBody: jsonBody('DelegationCreate'),
           responses: {
-            201: jsonResponse('Delegación creada', 'DelegationEnvelope'),
+            202: { description: 'Pendiente de aprobación humana (`status`, `approvalId`); se crea al aprobarla.' },
             401: errors[401],
             403: errors[403],
             422: errors[422],
