@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 — sin publicar (sin verificar)
+
+Ver [docs/REDESIGN-0.3.0.md](docs/REDESIGN-0.3.0.md). Aplica la migración `0012_note_favorites`.
+
+- Navegación global en una barra superior compacta, en lugar de la barra lateral.
+- Notas rediseñada: explorador, listado, editor con pestañas y vista dividida, y panel de
+  propiedades por pestañas.
+- Favoritas por usuario y orden por título, creación o modificación.
+
 ## 0.2.0 — 2026-12-28
 
 Actualizar desde 0.1.0: **lee antes [docs/actualizacion.md](docs/actualizacion.md)**.

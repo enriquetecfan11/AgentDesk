@@ -96,7 +96,7 @@ tres. Esa columna decide cuánto papeleo quieres, no si cedes esa autoridad.
 
 ### La bandeja de Aprobaciones
 
-Se abre con `G` `V` o desde la barra lateral, que lleva el número de lo que está esperando.
+Se abre con `G` `V` o desde el menú «Agentes» de la barra superior, que lleva el número de lo que está esperando.
 Cada entrada enseña **los argumentos exactos** que te está pidiendo el agente, tal cual, sin
 resumir: lo que apruebas es eso.
 

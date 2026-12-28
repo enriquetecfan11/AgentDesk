@@ -123,7 +123,7 @@ de entorno, cómo funciona la sesión y qué comprueba cada script.
 
 ## Qué incluye
 
-**La interfaz** es densa y funcional, con la referencia de Linear: barra lateral, barra superior,
+**La interfaz** es densa y funcional, con la referencia de Linear: navegación superior compacta,
 `⌘K`/`Ctrl+K` para buscar o ejecutar, atajos de teclado, tema claro/oscuro y uso completo desde el
 móvil.
 

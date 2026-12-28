@@ -67,20 +67,14 @@ Decisiones de diseño relevantes:
 
 ## Diseño responsive
 
-La adaptación no vive en cada pantalla: un único `AppShell` posee el estado de la barra lateral y
-decide cómo se reparte el ancho. Las páginas solo declaran su contenido.
+La adaptación no vive en cada pantalla: un único `AppShell` coloca la navegación global arriba y
+deja el resto a la página. Las barras laterales son solo de navegación contextual (hoy, la de Notas).
 
-- **Tres estados, una preferencia.** La barra lateral puede estar expandida (`w-60`), colapsada
-  (`w-16`, solo iconos con tooltips) u oculta (`w-0`). La elección se guarda en `localStorage`
-  (`agentdesk.sidebar`); si no hay ninguna, una tablet (768–1199 px) arranca colapsada y el resto
-  expandida. El botón de la cabecera siempre puede recuperarla.
-- **Un contenedor que no scrollea en horizontal.** `AppShell` usa `flex h-dvh overflow-hidden`; la
-  barra es un hermano flex, así que al plegarse el ancho pasa al contenido sin medir nada, y
-  `<main>` es el único scroller vertical (`overflow-x-hidden`). Cualquier scroll horizontal es
-  local: el Kanban lo tiene dentro de cada tablero y los bloques de código lo declaran.
-- **Móvil sin barra.** Por debajo de `md` la barra desaparece y la navegación se abre en un `Sheet`
-  de Radix (overlay, clic fuera y `Escape` incluidos). El botón de menú de la cabecera es la vía de
-  vuelta.
+- **Barra superior compacta.** `TopNav` agrupa las secciones (`components/shell/nav.ts`); los grupos
+  con varias abren un menú y la sección activa se marca con fondo, línea y `aria-current`.
+- **Un contenedor que no scrollea en horizontal.** `AppShell` es una columna `h-dvh overflow-hidden`
+  y `<main>` es el único scroller vertical. Cualquier scroll horizontal es local.
+- **Móvil.** Por debajo de `md` los grupos pasan a un `Sheet` de Radix que abre el botón de menú.
 - **Filtros que envuelven, no que desbordan.** `PageToolbar`, `ToolbarFilters` y `ToolbarSearch`
   centralizan la barra de filtros: el buscador ocupa la fila en móvil y crece en escritorio, los
   controles hacen `flex-wrap` y los `Select` se limitan al ancho disponible.
@@ -104,7 +98,7 @@ son dos listas de comprobaciones, no un apartado decorativo.
 - **HTML semántico y un solo `h1` por pantalla.** El título de la barra superior es el `h1`; los
   bloques usan `h2`/`h3`, y los formularios etiquetas `label` de verdad, asociadas al campo.
 - **Enlace «Saltar al contenido».** Es lo primero que recibe el foco al tabular, así que no hay que
-  atravesar las diez entradas de la barra lateral para llegar a la página.
+  atravesar la navegación superior para llegar a la página.
 - **Foco siempre visible.** Los componentes que dibujan su propio anillo lo declaran; el resto
   heredan un `outline` de 2 px definido una sola vez en `app/globals.css`. Nunca se apaga el foco
   sin poner algo en su lugar.
@@ -114,9 +108,8 @@ son dos listas de comprobaciones, no un apartado decorativo.
 - **Estado, no solo color.** La página activa lleva `aria-current="page"`, las prioridades y los
   estados tienen icono y texto alternativo, y los botones que solo son un icono llevan
   `aria-label`.
-- **Objetivos táctiles de 44 px en móvil.** Las entradas de la barra lateral, el botón de tema, el
-  de cerrar sesión y los dos de la barra superior miden 44 px por debajo de `md` y vuelven a su
-  tamaño compacto en escritorio (`min-h-11 md:min-h-9`), que es donde importa la densidad.
+- **Objetivos táctiles de 44 px en móvil.** Las entradas del menú móvil miden 44 px
+  (`min-h-11`); la barra superior y los controles de escritorio son compactos.
 - **`prefers-reduced-motion` respetado.** Si el sistema pide menos movimiento, las transiciones se
   reducen a cero. No hay ninguna animación de la que dependa la interfaz, así que no se pierde nada.
 - **Teclado de principio a fin.** `⌘K`/`Ctrl+K` abre la paleta, `C` captura, `G` luego la inicial
@@ -155,7 +148,7 @@ haya miles de tareas. Las decisiones que lo sostienen:
 ```
 app/                  Rutas de Next.js (App Router)
   (auth)/             Login y asistente de primer arranque
-  (app)/              Zona autenticada: AppShell con barra lateral responsive
+  (app)/              Zona autenticada: AppShell con navegación superior
     inbox/            Bandeja de entrada + captura rápida
     today/            Vencidas y lo de hoy
     upcoming/         Calendario de mes + día seleccionado
@@ -195,7 +188,7 @@ components/
   notes/              Listado, editor, renderizador de Markdown y diálogo de importación
   projects/           Listado, diálogo y espacio de trabajo del proyecto
   runs/               Listado de runs y detalle con logs en vivo
-  shell/              AppShell (estado de la barra), sidebar, topbar, barra de filtros, tema,
+  shell/              AppShell, navegación superior y móvil, barra de filtros, tema,
                       paleta, atajos y refresco SSE
   tasks/              Lista, tablero, secciones, calendario, panel de detalle, hook
   ui/                 Primitivas estilo shadcn/ui (Radix + Tailwind)
