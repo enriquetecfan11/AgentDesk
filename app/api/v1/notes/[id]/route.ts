@@ -1,5 +1,4 @@
 import { HttpError, json, parseJson, requireUuid, route } from '@/lib/api/http';
-import { mapNoteError } from '@/lib/api/note-errors';
 import { NOTE_READ_SCOPES, NOTE_UPDATE_SCOPES } from '@/lib/agent-token';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
@@ -32,12 +31,7 @@ export async function PATCH(request: Request, { params }: Context) {
     const id = requireUuid((await params).id, 'Nota no encontrada');
     const input = await parseJson(request, noteUpdateSchema);
 
-    let detail;
-    try {
-      detail = await updateNote(agentViewer(actor), id, input, agentActivityActor(actor));
-    } catch (error) {
-      mapNoteError(error);
-    }
+    const detail = await updateNote(agentViewer(actor), id, input, agentActivityActor(actor));
 
     if (!detail) throw new HttpError(404, 'Nota no encontrada');
 

@@ -5,7 +5,6 @@ import {
   getNote,
   updateNote,
 } from '@/lib/domain/notes';
-import { mapNoteError } from '@/lib/api/note-errors';
 import { HUMAN_VIEWER } from '@/lib/domain/note-access';
 import { noteUpdateSchema } from '@/lib/validation';
 
@@ -34,16 +33,11 @@ export async function PATCH(request: Request, { params }: Context) {
     const id = requireUuid((await params).id, 'Nota no encontrada');
     const input = await parseJson(request, noteUpdateSchema);
 
-    let detail;
-    try {
-      detail = await updateNote(HUMAN_VIEWER, id, input, {
+    const detail = await updateNote(HUMAN_VIEWER, id, input, {
         type: 'human',
         id: user.id,
         name: user.name,
       });
-    } catch (error) {
-      mapNoteError(error);
-    }
 
     if (!detail) throw new HttpError(404, 'Nota no encontrada');
 
@@ -72,11 +66,7 @@ export async function DELETE(request: Request, { params }: Context) {
     if (!Number.isInteger(revision) || revision < 1) {
       throw new HttpError(422, 'Falta el parámetro expectedRevision');
     }
-    try {
-      await deleteNote(HUMAN_VIEWER, id, revision);
-    } catch (error) {
-      mapNoteError(error);
-    }
+    await deleteNote(HUMAN_VIEWER, id, revision);
 
     await logActivity({
       actor: { type: 'human', id: user.id, name: user.name },

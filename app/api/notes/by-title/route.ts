@@ -1,5 +1,4 @@
 import { HttpError, json, parseJson, requireApiUser, route } from '@/lib/api/http';
-import { mapNoteError } from '@/lib/api/note-errors';
 import { logActivity } from '@/lib/domain/activity';
 import { getNoteByTitle, upsertNoteByTitle } from '@/lib/domain/notes';
 import { HUMAN_VIEWER } from '@/lib/domain/note-access';
@@ -29,12 +28,7 @@ export async function PUT(request: Request) {
     const user = await requireApiUser();
     const input = await parseJson(request, noteUpsertSchema);
 
-    let result;
-    try {
-      result = await upsertNoteByTitle(HUMAN_VIEWER, input, { type: 'human', id: user.id, name: user.name });
-    } catch (error) {
-      mapNoteError(error);
-    }
+    const result = await upsertNoteByTitle(HUMAN_VIEWER, input, { type: 'human', id: user.id, name: user.name });
 
     await logActivity({
       actor: { type: 'human', id: user.id, name: user.name },

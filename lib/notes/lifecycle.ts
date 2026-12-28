@@ -87,6 +87,8 @@ export function transition(
   if (!TRANSITIONS[action].includes(note.status)) {
     throw conflict(
       `No se puede «${NOTE_ACTION_LABELS[action]}» una nota en estado «${NOTE_STATUS_LABELS[note.status]}»`,
+      'invalid_state',
+      { status: note.status, allowedStatuses: TRANSITIONS[action] },
     );
   }
 
@@ -114,13 +116,18 @@ export function transition(
 
 /** Agents edit drafts and requested changes; a person anything not put away. */
 export function assertEditable(actor: ActorKind, status: NoteStatus): void {
-  const editable =
+  const allowed = NOTE_STATUSES.filter((candidate) =>
     actor === 'agent'
-      ? status === 'draft' || status === 'changes_requested'
-      : status !== 'archived' && status !== 'discarded';
+      ? candidate === 'draft' || candidate === 'changes_requested'
+      : candidate !== 'archived' && candidate !== 'discarded',
+  );
 
-  if (!editable) {
-    throw conflict(`La nota no se puede editar en estado «${NOTE_STATUS_LABELS[status]}»`);
+  if (!allowed.includes(status)) {
+    throw conflict(
+      `La nota no se puede editar en estado «${NOTE_STATUS_LABELS[status]}»`,
+      'invalid_state',
+      { status, allowedStatuses: allowed },
+    );
   }
 }
 
@@ -151,7 +158,12 @@ export const STALE_NOTE_MESSAGE =
 
 /** Optimistic concurrency: the writer says which revision it read. */
 export function assertRevision(current: number, expected: number): void {
-  if (current !== expected) throw conflict(STALE_NOTE_MESSAGE);
+  if (current !== expected) {
+    throw conflict(STALE_NOTE_MESSAGE, 'revision_conflict', {
+      expectedRevision: expected,
+      currentRevision: current,
+    });
+  }
 }
 
 /**

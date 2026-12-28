@@ -314,6 +314,8 @@ export const notes = pgTable(
     index('notes_task_idx').on(t.taskId),
     index('notes_author_idx').on(t.authorType, t.authorId),
     uniqueIndex('notes_title_unique').on(t.title),
+    // Full text search. The function is created by the migration.
+    index('notes_search_idx').using('gin', sql`note_search_vector(${t.title}, ${t.contentMd})`),
   ],
 );
 

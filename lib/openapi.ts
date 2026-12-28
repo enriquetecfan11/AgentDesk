@@ -10,6 +10,11 @@ const errorSchema: Json = {
   required: ['error'],
   properties: {
     error: { type: 'string', description: 'Mensaje legible en español.' },
+    code: {
+      type: 'string',
+      description: 'Estable: forbidden, missing_scope, not_found, revision_conflict, revision_required, invalid_state, title_taken, too_large, invalid, conflict.',
+    },
+    hint: { type: 'string', description: 'Qué puede hacer quien llama.' },
     details: {
       description: 'Detalle del fallo: issues de Zod, o el scope que falta.',
       nullable: true,
@@ -525,6 +530,7 @@ export function buildOpenApi(baseUrl: string) {
           description:
             'Scopes `notes:read:*`. Solo notas legibles. Devuelve la página, `total` y `nextOffset` (`null` en la última).',
           parameters: [
+            { name: 'status', in: 'query', schema: { type: 'string' } },
             { name: 'q', in: 'query', schema: { type: 'string' } },
             { name: 'projectId', in: 'query', schema: { type: 'string', format: 'uuid' } },
             {
@@ -654,6 +660,41 @@ export function buildOpenApi(baseUrl: string) {
           },
         },
       },
+      '/api/v1/notes/search': {
+        get: {
+          tags: ['Notas'],
+          operationId: 'searchNotes',
+          summary: 'Búsqueda de texto completo en las notas legibles',
+          description: 'Scopes `notes:read:*`. Fragmentos ordenados por relevancia.',
+          parameters: [
+            { name: 'q', in: 'query', required: true, schema: { type: 'string' } },
+            { name: 'status', in: 'query', schema: { type: 'string' } },
+            { name: 'projectId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, maximum: 100 } },
+            { name: 'offset', in: 'query', schema: { type: 'integer', default: 0 } },
+          ],
+          responses: {
+            200: { description: 'Página de resultados con total y nextOffset' },
+            401: errors[401],
+            403: errors[403],
+            422: errors[422],
+          },
+        },
+      },
+      '/api/v1/notes/{id}/feedback': {
+        get: {
+          tags: ['Notas'],
+          operationId: 'getNoteFeedback',
+          summary: 'Estado y comentarios de revisión',
+          parameters: [taskIdParam],
+          responses: {
+            200: { description: 'Comentarios, del más reciente al más antiguo' },
+            401: errors[401],
+            403: errors[403],
+            404: errors[404],
+          },
+        },
+      },
       '/api/v1/notes/{id}/submit': {
         post: {
           tags: ['Notas'],
@@ -677,8 +718,13 @@ export function buildOpenApi(baseUrl: string) {
           tags: ['Notas'],
           operationId: 'listNoteVersions',
           summary: 'Historial de versiones de una nota legible',
-          description: 'Scope `notes:history`.',
-          parameters: [taskIdParam],
+          description: 'Scope `notes:history`. Sin contenido salvo con `version`.',
+          parameters: [
+            taskIdParam,
+            { name: 'version', in: 'query', schema: { type: 'integer' } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, maximum: 100 } },
+            { name: 'offset', in: 'query', schema: { type: 'integer', default: 0 } },
+          ],
           responses: {
             200: { description: 'Versiones, de la más reciente a la más antigua' },
             401: errors[401],

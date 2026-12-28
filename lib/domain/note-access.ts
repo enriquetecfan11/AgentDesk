@@ -40,7 +40,9 @@ export function requireHuman(viewer: NoteViewer, what: string): void {
 }
 
 export function requireNotePermission(viewer: NoteViewer, scope: NoteScope): void {
-  if (!may(viewer, scope)) throw forbidden(`El token no tiene el scope ${scope}`);
+  if (!may(viewer, scope)) {
+    throw forbidden(`El token no tiene el scope ${scope}`, 'missing_scope', { scope });
+  }
 }
 
 /** SQL condition on `notes` for what the viewer may read. Undefined: no limit. */
@@ -78,10 +80,15 @@ export async function canReadNote(viewer: NoteViewer, noteId: string): Promise<b
 }
 
 /** For a note already known to be readable. */
-export async function canWriteNote(viewer: NoteViewer, noteId: string): Promise<boolean> {
+export async function canWriteNote(
+  viewer: NoteViewer,
+  noteId: string,
+  // Pass the transaction when the caller holds a lock on the note.
+  executor: Pick<typeof db, 'select'> = db,
+): Promise<boolean> {
   if (viewer.type === 'human') return true;
 
-  const [note] = await db
+  const [note] = await executor
     .select({
       authorType: notes.authorType,
       authorId: notes.authorId,
@@ -92,7 +99,7 @@ export async function canWriteNote(viewer: NoteViewer, noteId: string): Promise<
     .limit(1);
   if (!note) return false;
 
-  const [share] = await db
+  const [share] = await executor
     .select({ canWrite: noteShares.canWrite })
     .from(noteShares)
     .where(and(eq(noteShares.noteId, noteId), eq(noteShares.agentId, viewer.agentId)))

@@ -64,6 +64,13 @@
       "when": 1798458010807,
       "tag": "0008_note_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798458964290,
+      "tag": "0009_note_search",
+      "breakpoints": true
     }
   ]
 }

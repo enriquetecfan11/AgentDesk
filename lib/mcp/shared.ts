@@ -6,6 +6,7 @@ import type { McpToolName } from '@/lib/agent-flow/policy';
 import { hasScope, type AgentScope } from '@/lib/agent-token';
 import type { AgentActor } from '@/lib/auth/agent';
 import { assertNotHeldByOther, assertOwnRun } from '@/lib/domain/authorization';
+import type { ErrorCode } from '@/lib/domain/errors';
 import { createRun, getRun, listRuns } from '@/lib/domain/runs';
 import { getTask } from '@/lib/domain/tasks';
 import type { RunDTO, TaskDTO } from '@/lib/types';
@@ -39,12 +40,18 @@ export type ToolDefinition = {
   gatedAs: McpToolName | null;
   /** Any one of them is enough to call the tool. */
   scope: AgentScope | AgentScope[];
+  /** JSON without indentation, for tools that can return a lot. */
+  compact?: boolean;
   run: (ctx: ToolContext, args: never) => Promise<unknown>;
 };
 
 /** A tool that could not do its job. Rendered as `isError: true` text. */
 export class ToolError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly code: ErrorCode = 'invalid',
+    readonly details: unknown = null,
+  ) {
     super(message);
     this.name = 'ToolError';
   }
@@ -55,7 +62,9 @@ export function requireScope(actor: AgentActor, scope: AgentScope | AgentScope[]
   if (!accepted.some((candidate) => hasScope(actor.scopes, candidate))) {
     // Same wording as the API's 403, so an operator searching for the message
     // finds one answer rather than two.
-    throw new ToolError(`El token no tiene el scope ${accepted.join(' o ')}`);
+    throw new ToolError(`El token no tiene el scope ${accepted.join(' o ')}`, 'missing_scope', {
+      scopes: accepted,
+    });
   }
 }
 
@@ -63,10 +72,17 @@ export function parseArgs<T>(schema: ZodType<T>, args: unknown): T {
   const parsed = schema.safeParse(args);
   if (parsed.success) return parsed.data;
 
-  const detail = parsed.error.issues
-    .map((issue) => `${issue.path.join('.') || '(raíz)'}: ${issue.message}`)
-    .join('; ');
-  throw new ToolError(`Argumentos inválidos — ${detail}`);
+  const issues = parsed.error.issues.map((issue) => ({
+    field: issue.path.join('.') || '(raíz)',
+    message: issue.message,
+  }));
+  const detail = issues.map((issue) => `${issue.field}: ${issue.message}`).join('; ');
+
+  throw new ToolError(
+    `Argumentos inválidos — ${detail}`,
+    issues.some((issue) => issue.field === 'expectedRevision') ? 'revision_required' : 'invalid',
+    issues,
+  );
 }
 
 export async function loadTask(taskId: string): Promise<TaskDTO> {

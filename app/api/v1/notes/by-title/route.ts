@@ -1,5 +1,4 @@
 import { HttpError, json, parseJson, route } from '@/lib/api/http';
-import { mapNoteError } from '@/lib/api/note-errors';
 import { NOTE_READ_SCOPES, NOTE_WRITE_SCOPES } from '@/lib/agent-token';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
@@ -45,12 +44,7 @@ export async function PUT(request: Request) {
     const actor = await requireAgent(request, NOTE_WRITE_SCOPES);
     const input = await parseJson(request, noteUpsertSchema);
 
-    let result;
-    try {
-      result = await upsertNoteByTitle(agentViewer(actor), input, agentActivityActor(actor));
-    } catch (error) {
-      mapNoteError(error);
-    }
+    const result = await upsertNoteByTitle(agentViewer(actor), input, agentActivityActor(actor));
 
     await logActivity({
       actor: agentActivityActor(actor),

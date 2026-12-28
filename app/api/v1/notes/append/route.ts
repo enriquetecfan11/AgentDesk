@@ -1,5 +1,4 @@
 import { json, parseJson, route } from '@/lib/api/http';
-import { mapNoteError } from '@/lib/api/note-errors';
 import { NOTE_WRITE_SCOPES } from '@/lib/agent-token';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
@@ -25,12 +24,7 @@ export async function POST(request: Request) {
     const actor = await requireAgent(request, NOTE_WRITE_SCOPES);
     const input = await parseJson(request, noteAppendSchema);
 
-    let result;
-    try {
-      result = await appendToNote(agentViewer(actor), input, agentActivityActor(actor));
-    } catch (error) {
-      mapNoteError(error);
-    }
+    const result = await appendToNote(agentViewer(actor), input, agentActivityActor(actor));
 
     await logActivity({
       actor: agentActivityActor(actor),

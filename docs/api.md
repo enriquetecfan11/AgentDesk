@@ -431,6 +431,8 @@ en un segundo provoca un render, no cincuenta.
 | `GET` `POST` | `/api/v1/notes` | `notes:read:*` / `notes:create` |
 | `GET` `PUT` | `/api/v1/notes/by-title` | `notes:read:*` / `notes:create` o `notes:update:*` |
 | `POST` | `/api/v1/notes/append` | `notes:create` o `notes:update:*` |
+| `GET` | `/api/v1/notes/search` | `notes:read:*` |
+| `GET` | `/api/v1/notes/:id/feedback` | `notes:read:*` |
 | `POST` | `/api/v1/notes/:id/submit` | `notes:submit` |
 | `GET` | `/api/v1/notes/:id/versions` | `notes:history` |
 | `GET` `PATCH` | `/api/v1/notes/:id` | `notes:read:*` / `notes:update:*` |
@@ -441,6 +443,20 @@ en un segundo provoca un render, no cincuenta.
 | `GET` `POST` | `/api/v1/runs/:id/logs` | `runs:read` / `runs:write` |
 | `GET` `POST` | `/api/v1/runs/:id/artifacts` | `runs:read` / `runs:write` |
 | `GET` | `/api/v1/events` | — (token válido) |
+
+#### Búsqueda, comentarios e historial
+
+- `GET /api/v1/notes/search?q=` (también `status`, `projectId`, `limit`, `offset`): texto completo
+  de PostgreSQL sobre título y contenido, solo en las notas legibles, por relevancia. Admite
+  `"frases"`, `or` y `-exclusiones`. `GET /api/v1/notes?q=` usa el mismo motor y admite `status`.
+- `GET /api/v1/notes/:id/feedback`: estado, versión aprobada y comentarios, paginados.
+- `GET /api/v1/notes/:id/versions`: `{ versions, total, nextOffset }` sin contenido;
+  `?version=n` devuelve esa versión completa. *(Incompatible: antes devolvía todo de una vez.)*
+- `originAuthor` puede enviarse al crear, editar o añadir; no concede permisos.
+
+Los errores son `{ error, code, hint?, details }`. `code` es estable y, en un conflicto de
+revisión, `details.currentRevision` indica la actual. Ver
+[los códigos](integraciones.md#errores).
 
 Las notas llevan autoría (`authorType`, `authorId`, `authorName`). `GET /api/v1/notes` pagina con
 `limit` y `offset` y devuelve `{ notes, total, limit, offset, nextOffset }`. `POST

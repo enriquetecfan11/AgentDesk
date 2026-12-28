@@ -20,7 +20,9 @@ import {
   STALE_NOTE_MESSAGE,
   transition,
 } from '@/lib/notes/lifecycle';
-import { forbidden, invalid } from '@/lib/domain/errors';
+import { DomainError, forbidden, invalid, type ErrorCode } from '@/lib/domain/errors';
+import { prefixQuery, snippet } from '@/lib/notes/search';
+import type { NoteStatus } from '@/lib/notes/lifecycle';
 import {
   canWriteNote,
   readableNotes,
@@ -30,7 +32,7 @@ import {
 } from '@/lib/domain/note-access';
 import { serializeNote } from '@/lib/domain/serialize';
 import { markdownFileToNote, noteToMarkdownFile } from '@/lib/notes/frontmatter';
-import { joinNoteContent, markdownToPlainText, noteExcerpt } from '@/lib/notes/markdown';
+import { joinNoteContent, noteExcerpt } from '@/lib/notes/markdown';
 import { extractWikiLinks, normalizeTitle } from '@/lib/notes/wikilinks';
 import { emitEvent } from '@/lib/domain/events';
 import type {
@@ -72,33 +74,37 @@ const SYSTEM_AUTHOR: NoteAuthor = { type: 'system', id: null, name: 'Sistema' };
  * its own error instead of an HTTP status to stay free of transport concerns;
  * the route turns it into a 409.
  */
-export class DuplicateNoteTitleError extends Error {
+export class DuplicateNoteTitleError extends DomainError {
   constructor(readonly title: string) {
-    super(`Ya existe una nota titulada «${title}»`);
+    super(`Ya existe una nota titulada «${title}»`, 409, 'title_taken');
     this.name = 'DuplicateNoteTitleError';
   }
 }
 
 /** The note disappeared between the lookup and the write. */
-export class NoteNotFoundError extends Error {
+export class NoteNotFoundError extends DomainError {
   constructor(readonly titleOrId: string) {
-    super(`No existe la nota ${titleOrId}`);
+    super(`No existe la nota ${titleOrId}`, 404, 'not_found');
     this.name = 'NoteNotFoundError';
   }
 }
 
 /** The body would exceed `NOTE_CONTENT_MAX`, so the append is refused whole. */
-export class NoteTooLargeError extends Error {
+export class NoteTooLargeError extends DomainError {
   constructor() {
-    super(`La nota superaría el máximo de ${NOTE_CONTENT_MAX} caracteres`);
+    super(`La nota superaría el máximo de ${NOTE_CONTENT_MAX} caracteres`, 422, 'too_large');
     this.name = 'NoteTooLargeError';
   }
 }
 
 /** Someone else wrote the note while we were writing it; retry the request. */
-export class NoteConflictError extends Error {
-  constructor(message = 'La nota está cambiando; vuelve a intentarlo') {
-    super(message);
+export class NoteConflictError extends DomainError {
+  constructor(
+    message = 'La nota está cambiando; vuelve a intentarlo',
+    code: ErrorCode = 'revision_conflict',
+    details: Record<string, unknown> | null = null,
+  ) {
+    super(message, 409, code, details);
     this.name = 'NoteConflictError';
   }
 }
@@ -151,9 +157,23 @@ export type NoteFilters = {
   projectId?: string;
   authorType?: 'human' | 'agent' | 'system';
   authorId?: string;
+  status?: NoteStatus;
   limit?: number;
   offset?: number;
 };
+
+const searchVector = sql`note_search_vector(${notes.title}, ${notes.contentMd})`;
+
+/** Web search syntax over stemmed words, plus word beginnings. */
+function searchQuery(text: string): SQL {
+  const stemmed = sql`websearch_to_tsquery('pg_catalog.spanish', note_fold(${text}))`;
+  const exact = sql`websearch_to_tsquery('pg_catalog.simple', note_fold(${text}))`;
+  const prefix = prefixQuery(text);
+
+  return prefix
+    ? sql`(${stemmed} || ${exact} || to_tsquery('pg_catalog.simple', ${prefix}))`
+    : sql`(${stemmed} || ${exact})`;
+}
 
 /** Conditions shared by the page and the count, so they can never disagree. */
 function filterConditions(viewer: NoteViewer, filters: NoteFilters) {
@@ -163,17 +183,9 @@ function filterConditions(viewer: NoteViewer, filters: NoteFilters) {
     filters.projectId ? eq(notes.projectId, filters.projectId) : undefined,
     filters.authorType ? eq(notes.authorType, filters.authorType) : undefined,
     filters.authorId ? eq(notes.authorId, filters.authorId) : undefined,
+    filters.status ? eq(notes.status, filters.status) : undefined,
+    filters.search ? sql`${searchVector} @@ ${searchQuery(filters.search)}` : undefined,
   ].filter((condition) => condition !== undefined);
-}
-
-/** Search is normalised in JS, so it happens before paging, not after a SQL LIMIT. */
-const SEARCH_SCAN_LIMIT = 5_000;
-
-function matchesSearch(title: string, contentMd: string, needle: string): boolean {
-  return (
-    normalizeTitle(title).includes(needle) ||
-    normalizeTitle(markdownToPlainText(contentMd, 140)).includes(needle)
-  );
 }
 
 export async function listNotes(
@@ -181,24 +193,23 @@ export async function listNotes(
   filters: NoteFilters = {},
 ): Promise<NoteListItemDTO[]> {
   const conditions = filterConditions(viewer, filters);
-  const needle = filters.search ? normalizeTitle(filters.search) : null;
   const limit = filters.limit ?? 500;
   const offset = filters.offset ?? 0;
 
-  const rows = await db
+  const matchingRows = await db
     .select({ note: notes, project: projects })
     .from(notes)
     .leftJoin(projects, eq(notes.projectId, projects.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(notes.updatedAt))
-    // With a search, the normalisation happens in memory: fetch a full scan and
-    // page afterwards, or a page could come back short (or empty) by accident.
-    .limit(needle ? SEARCH_SCAN_LIMIT : limit)
-    .offset(needle ? 0 : offset);
-
-  const matchingRows = needle
-    ? rows.filter(({ note }) => matchesSearch(note.title, note.contentMd, needle))
-    : rows;
+    .orderBy(
+      ...(filters.search
+        ? [desc(sql`ts_rank(${searchVector}, ${searchQuery(filters.search)})`)]
+        : []),
+      desc(notes.updatedAt),
+      asc(notes.id),
+    )
+    .limit(limit)
+    .offset(offset);
 
   if (matchingRows.length === 0) return [];
 
@@ -236,7 +247,9 @@ export async function listNotes(
       status: note.status,
       revision: note.revision,
       title: note.title,
-      excerpt: noteExcerpt(note.contentMd, note.title),
+      excerpt: filters.search
+        ? snippet(note.contentMd, filters.search)
+        : noteExcerpt(note.contentMd, note.title),
       authorType: note.authorType,
       authorId: note.authorId,
       authorName: note.authorName,
@@ -256,32 +269,18 @@ export async function listNotes(
     };
   });
 
-  if (!needle) return items;
-
-  return items.slice(offset, offset + limit);
+  return items;
 }
 
 /** Total rows matching the filters, for the paging envelope. */
 export async function countNotes(viewer: NoteViewer, filters: NoteFilters = {}): Promise<number> {
   const conditions = filterConditions(viewer, filters);
-  const needle = filters.search ? normalizeTitle(filters.search) : null;
-
-  if (!needle) {
-    const [row] = await db
-      .select({ value: sql<number>`count(*)`.mapWith(Number) })
-      .from(notes)
-      .where(conditions.length > 0 ? and(...conditions) : undefined);
-
-    return row?.value ?? 0;
-  }
-
-  const rows = await db
-    .select({ title: notes.title, contentMd: notes.contentMd })
+  const [row] = await db
+    .select({ value: sql<number>`count(*)`.mapWith(Number) })
     .from(notes)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .limit(SEARCH_SCAN_LIMIT);
+    .where(conditions.length > 0 ? and(...conditions) : undefined);
 
-  return rows.filter((row) => matchesSearch(row.title, row.contentMd, needle)).length;
+  return row?.value ?? 0;
 }
 
 export type NotePage = {
@@ -533,6 +532,9 @@ async function saveNote(
   changes: NoteChanges,
   author: NoteAuthor,
   reason: string,
+  executor: Pick<typeof db, 'transaction'> = db,
+  // Declared origin of this change. It names who asked; it grants nothing.
+  originAuthor?: string | null,
 ): Promise<void> {
   const { changed, ...next } = afterEdit(current, changes);
   const patch = Object.fromEntries(
@@ -542,7 +544,7 @@ async function saveNote(
   );
   if (Object.keys(patch).length === 0) return;
 
-  await db.transaction(async (tx) => {
+  await executor.transaction(async (tx) => {
     const [row] = await tx
       .update(notes)
       .set({ ...patch, ...next, revision: current.revision + 1, updatedAt: new Date() })
@@ -551,7 +553,10 @@ async function saveNote(
     if (!row) throw new NoteConflictError(STALE_NOTE_MESSAGE);
     if (!changed) return;
 
-    await tx.insert(noteVersions).values(versionRow(row, author, reason));
+    const version = versionRow(row, author, reason);
+    await tx
+      .insert(noteVersions)
+      .values({ ...version, originAuthor: originAuthor ?? version.originAuthor });
     await tx
       .update(noteReviews)
       .set({ invalidatedAt: new Date() })
@@ -648,6 +653,8 @@ export async function updateNote(
       },
       author,
       input.reason || (renamed ? 'Renombrado' : 'Edición'),
+      db,
+      input.originAuthor,
     );
   } catch (error) {
     if (isUniqueViolation(error)) throw new DuplicateNoteTitleError(input.title ?? current.title);
@@ -673,8 +680,8 @@ export async function updateNote(
 /**
  * Appends markdown to the note with that title, creating it when missing.
  *
- * An append adds and never overwrites, so without `expectedRevision` it is
- * simply retried on top of whatever another writer just saved.
+ * Atomic: the row is locked while permissions, state and revision are checked
+ * and the text is written, so concurrent appends queue up and all land.
  */
 export async function appendToNote(
   viewer: NoteViewer,
@@ -698,33 +705,31 @@ export async function appendToNote(
   const target = existing ?? (await findNoteByTitle(viewer, input.title));
   if (!target) throw new NoteConflictError();
 
-  const separator = input.separator ?? '\n\n';
+  await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(notes)
+      .where(and(eq(notes.id, target.id), readableNotes(viewer)))
+      .for('update');
 
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    await assertWritable(viewer, target.id);
-    const current = await readableRow(viewer, target.id);
     if (!current) throw new NoteNotFoundError(input.title);
+    if (!(await canWriteNote(viewer, target.id, tx))) {
+      throw forbidden('No tienes permiso para modificar esta nota');
+    }
     if (input.expectedRevision !== undefined) {
       assertRevision(current.revision, input.expectedRevision);
     }
     assertEditable(actorKind(viewer), current.status);
 
-    const next = joinNoteContent(current.contentMd, input.contentMd, separator);
+    const next = joinNoteContent(current.contentMd, input.contentMd, input.separator ?? '\n\n');
     if (next.length > NOTE_CONTENT_MAX) throw new NoteTooLargeError();
 
-    try {
-      await saveNote(current, { contentMd: next }, author, input.reason || 'Contenido añadido');
-    } catch (error) {
-      if (error instanceof NoteConflictError && input.expectedRevision === undefined) continue;
-      throw error;
-    }
+    await saveNote(current, { contentMd: next }, author, input.reason || 'Contenido añadido', tx, input.originAuthor);
+  });
 
-    await rebuildLinks(target.id);
-    emitEvent('note.changed', { id: target.id, action: 'appended', title: input.title });
-    return { detail: (await getNote(viewer, target.id))!, created: false };
-  }
-
-  throw new NoteConflictError();
+  await rebuildLinks(target.id);
+  emitEvent('note.changed', { id: target.id, action: 'appended', title: input.title });
+  return { detail: (await getNote(viewer, target.id))!, created: false };
 }
 
 /**
@@ -747,7 +752,12 @@ export async function upsertNoteByTitle(
   }
 
   if (input.expectedRevision === undefined) {
-    throw new NoteConflictError('Para reemplazar una nota existente indica expectedRevision');
+    const current = await readableRow(viewer, target.id);
+    throw new NoteConflictError(
+      'Para reemplazar una nota existente indica expectedRevision',
+      'revision_required',
+      { noteId: target.id, currentRevision: current?.revision },
+    );
   }
 
   const detail = await updateNote(
@@ -756,6 +766,7 @@ export async function upsertNoteByTitle(
     {
       expectedRevision: input.expectedRevision,
       reason: input.reason || 'Reemplazo',
+      originAuthor: input.originAuthor,
       contentMd: input.contentMd,
       projectId: input.projectId,
       taskId: input.taskId,
@@ -905,6 +916,7 @@ export async function addReviewComment(
 export async function listNoteVersions(
   viewer: NoteViewer,
   id: string,
+  page: { limit?: number; offset?: number; version?: number } = {},
 ): Promise<NoteVersionDTO[] | null> {
   requireNotePermission(viewer, 'notes:history');
   if (!(await readableRow(viewer, id))) return null;
@@ -912,13 +924,85 @@ export async function listNoteVersions(
   const rows = await db
     .select()
     .from(noteVersions)
-    .where(eq(noteVersions.noteId, id))
-    .orderBy(desc(noteVersions.version));
+    .where(
+      and(
+        eq(noteVersions.noteId, id),
+        page.version ? eq(noteVersions.version, page.version) : undefined,
+      ),
+    )
+    .orderBy(desc(noteVersions.version))
+    .limit(page.limit ?? 10_000)
+    .offset(page.offset ?? 0);
 
   return rows.map(({ id: _id, noteId: _noteId, createdAt, ...version }) => ({
     ...version,
     createdAt: createdAt.toISOString(),
   }));
+}
+
+/**
+ * History for agents: one page of versions without bodies, or a single
+ * version with its body.
+ */
+export async function getNoteHistory(
+  viewer: NoteViewer,
+  id: string,
+  query: { limit: number; offset: number; version?: number },
+) {
+  if (query.version !== undefined) {
+    const versions = await listNoteVersions(viewer, id, { version: query.version });
+    return versions ? { versions } : null;
+  }
+
+  const versions = await listNoteVersions(viewer, id, query);
+  if (!versions) return null;
+
+  const [row] = await db
+    .select({ total: sql<number>`count(*)`.mapWith(Number) })
+    .from(noteVersions)
+    .where(eq(noteVersions.noteId, id));
+  const total = row?.total ?? 0;
+  const end = query.offset + versions.length;
+
+  return {
+    versions: versions.map(({ contentMd, ...version }) => ({
+      ...version,
+      chars: contentMd.length,
+    })),
+    total,
+    nextOffset: end < total ? end : null,
+  };
+}
+
+/** Where the note stands and what the reviewer said, newest first. */
+export async function getNoteFeedback(
+  viewer: NoteViewer,
+  id: string,
+  page: { limit: number; offset: number },
+) {
+  const current = await readableRow(viewer, id);
+  if (!current) return null;
+
+  const reviews = (await listReviews(id)).reverse();
+  const end = page.offset + page.limit;
+
+  return {
+    noteId: id,
+    status: current.status,
+    revision: current.revision,
+    version: current.version,
+    approvedVersion: current.approvedVersion,
+    comments: reviews.slice(page.offset, end).map((review) => ({
+      kind: review.kind,
+      version: review.version,
+      body: review.body,
+      by: review.userName,
+      at: review.createdAt,
+      ...(review.invalidatedAt ? { invalidated: true } : {}),
+    })),
+    total: reviews.length,
+    nextOffset: end < reviews.length ? end : null,
+  };
 }
 
 // ---------------------------------------------------------------------------

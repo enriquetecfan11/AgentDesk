@@ -175,21 +175,70 @@ El flujo «tarea → el agente la revisa → delega o ejecuta»:
 | `complete_task` | Cierra la tarea, cierra su run y suelta el lease | `tasks:write` |
 | `fail_task` | La abandona con motivo y la deja en revisión | `tasks:write` |
 
-Siguen estando las de siempre, con el mismo nombre y la misma forma: `whoami`, `get_queue`,
-`create_task`, `update_task`, `comment_task`, `list_projects`, `list_notes`, `get_note`,
-`create_note`, `update_note`, `list_delegations`, `update_delegation`, `start_run`, `log_run`,
+Siguen estando las de siempre: `whoami`, `get_queue`, `create_task`, `update_task`,
+`comment_task`, `list_projects`, `list_delegations`, `update_delegation`, `start_run`, `log_run`,
 `finish_run` y `add_artifact`.
 
-Para las notas hay además `get_note_by_title` (leer por título), `append_note` (añadir Markdown,
-creando la nota si no existe) y `upsert_note` (crear o reemplazar por título). No existe ninguna
-herramienta para borrar notas ni para cambiar su visibilidad.
+#### Notas
 
-Las herramientas de notas **no pasan por el flujo de aprobaciones**. El control son los scopes
-`notes:*` y la visibilidad de cada nota (ver [api.md](api.md)).
+| Herramienta | Qué hace | Scope |
+|---|---|---|
+| `list_notes` | Lista sin contenido. Filtros `status`, `projectId`, `authorType`, `authorId` | `notes:read:*` |
+| `search_notes` | Texto completo por relevancia, con fragmentos | `notes:read:*` |
+| `get_note` · `get_note_by_title` | Lee una nota; `maxChars` y `offset` trocean las largas | `notes:read:*` |
+| `get_note_feedback` | Estado, versión aprobada y comentarios de revisión | `notes:read:*` |
+| `get_note_history` | Versiones sin contenido; con `version`, esa con su contenido | `notes:history` |
+| `create_note` | Crea una nota privada en borrador | `notes:create` |
+| `update_note` | Reemplaza campos; exige `expectedRevision` | `notes:update:*` |
+| `append_note` | Añade al final, de forma atómica; crea la nota si falta | `notes:create` o `notes:update:*` |
+| `upsert_note` | Crea o reemplaza por título | `notes:create` o `notes:update:*` |
+| `submit_note` | Envía a revisión; exige `expectedRevision` | `notes:submit` |
 
-Un token al que le falte uno recibe el `403`
-con el nombre del que falta, como texto que el modelo puede leer. Un fallo de una herramienta
-nunca rompe el protocolo MCP: viaja como un resultado con `isError`.
+No hay herramientas para aprobar, exportar, borrar ni cambiar permisos o visibilidad.
+
+- **Permisos.** Además del scope cuenta la visibilidad de cada nota (ver [api.md](api.md)). Una
+  nota que no puedes leer responde como si no existiera.
+- **Ciclo.** Solo se editan notas en `draft` o `changes_requested`.
+- **Paginación.** `limit` (20 por defecto, máximo 100) y `offset`; la respuesta trae `total` y
+  `nextOffset`.
+- **Respuestas compactas.** Las escrituras devuelven `id`, `title`, `status`, `revision` y
+  `version`, nunca el cuerpo. Si `get_note` devuelve `truncated`, no reemplaces el cuerpo con ese
+  trozo.
+- **Autoría delegada.** `originAuthor` anota quién encargó el texto. El autor sigue siendo el del
+  token y el declarado no obtiene ningún permiso.
+
+Las herramientas de notas **no pasan por el flujo de aprobaciones**.
+
+#### Errores
+
+Un fallo nunca rompe el protocolo MCP: viaja como un resultado con `isError` cuyo texto es JSON,
+el mismo cuerpo que devuelve REST:
+
+```json
+{
+  "error": "La nota ha cambiado desde que la abriste. …",
+  "code": "revision_conflict",
+  "hint": "Vuelve a leer la nota, aplica tu cambio sobre el texto actual y usa su revision.",
+  "details": { "expectedRevision": 3, "currentRevision": 4 }
+}
+```
+
+`code` es estable: `forbidden`, `missing_scope`, `not_found`, `revision_conflict`,
+`revision_required`, `invalid_state`, `title_taken`, `too_large`, `invalid` y `conflict`.
+`details` puede ser `null`.
+
+#### Cambios incompatibles
+
+- `list_notes` devuelve `{ notes, total, nextOffset }` con menos campos por nota (`author` en
+  lugar de los datos de autoría y proyecto); `limit` pasa de 100 (máx. 500) a 20 (máx. 100).
+- `get_note` y `get_note_by_title` devuelven `{ note, outgoing?, backlinks?, feedbackCount? }`.
+  Desaparecen `project`, `related` y los comentarios completos (usa `get_note_feedback`), y
+  `outgoing` son solo títulos.
+- `create_note`, `update_note`, `append_note` y `upsert_note` ya no devuelven el contenido.
+- El texto de un error es JSON; el mensaje está en `error`.
+- `GET /api/v1/notes/:id/versions` pagina y no incluye `contentMd` salvo con `?version=`.
+- La búsqueda (`q`) es por palabras o comienzos de palabra: ya no encuentra fragmentos del
+  interior de una palabra.
 
 #### Riesgo y autonomía
 

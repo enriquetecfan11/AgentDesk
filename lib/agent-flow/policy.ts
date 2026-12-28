@@ -89,6 +89,13 @@ export const RESERVED_OPERATIONS: readonly string[] = [
   'update_task',
   'delete_task',
   'delete_note',
+  'create_note',
+  'update_note',
+  'append_note',
+  'upsert_note',
+  'submit_note',
+  'approve_note',
+  'export_notes',
   'update_delegation',
   'consume_approval',
 ];

@@ -23,6 +23,15 @@ punta contra la instalación en marcha.
 
 `npm test` es un `vitest run`: no se queda en modo vigilancia.
 
+### Integración con PostgreSQL
+
+`tests/integration/` se salta si no existe `TEST_DATABASE_URL`. Apúntala a una base **desechable**:
+aplica las migraciones y deja datos.
+
+```bash
+TEST_DATABASE_URL=postgres://usuario:clave@host:5432/agentdesk_test npm test
+```
+
 ---
 
 ## Flujo de trabajo

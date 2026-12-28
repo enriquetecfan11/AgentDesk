@@ -4,7 +4,7 @@ import { isValidMimeType } from '@/lib/mime';
 
 import { isAgentScope, NOTE_SCOPES } from '@/lib/agent-token';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/constants';
-import { NOTE_ACTIONS } from '@/lib/notes/lifecycle';
+import { NOTE_ACTIONS, NOTE_STATUSES } from '@/lib/notes/lifecycle';
 import { parseRecurrence } from '@/lib/recurrence';
 import { isWebhookPattern } from '@/lib/webhook';
 
@@ -225,6 +225,7 @@ export const noteUpdateSchema = z.object({
   contentMd: z.string().max(NOTE_CONTENT_MAX).optional(),
   projectId: z.uuid().nullish(),
   taskId: z.uuid().nullish(),
+  originAuthor,
 });
 
 /**
@@ -265,7 +266,24 @@ export const noteUpsertSchema = z.object({
 });
 
 /** Filters and paging shared by the human and the agent listings. */
+export const noteStatusSchema = z.enum(NOTE_STATUSES);
+
+export const noteSearchQuerySchema = z.object({
+  q: z.string().trim().min(1, 'Falta el texto a buscar').max(200),
+  status: noteStatusSchema.optional(),
+  projectId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export const notePageQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+  version: z.coerce.number().int().min(1).optional(),
+});
+
 export const noteListQuerySchema = z.object({
+  status: noteStatusSchema.optional(),
   q: z.string().trim().max(200).optional(),
   projectId: z.uuid().optional(),
   authorType: noteAuthorTypeSchema.optional(),

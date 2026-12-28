@@ -2,7 +2,7 @@ import 'server-only';
 
 import { ZodError, z, type ZodType } from 'zod';
 
-import { DomainError } from '@/lib/domain/errors';
+import { codeForStatus, DomainError, errorBody } from '@/lib/domain/errors';
 import { getSessionUser, type SessionUser } from '@/lib/auth/session';
 
 /** Error with a status code that is safe to surface to the client. */
@@ -45,17 +45,19 @@ export async function route(handler: () => Promise<Response>): Promise<Response>
     return await handler();
   } catch (error) {
     if (error instanceof HttpError) {
-      return Response.json(
-        { error: error.message, details: error.details ?? null },
-        { status: error.status },
-      );
+      const body = errorBody({
+        message: error.message,
+        code: codeForStatus(error.status),
+        details: error.details,
+      });
+      return Response.json(body, { status: error.status });
     }
     if (error instanceof DomainError) {
-      return Response.json({ error: error.message, details: null }, { status: error.status });
+      return Response.json(errorBody(error), { status: error.status });
     }
     if (error instanceof ZodError) {
       return Response.json(
-        { error: 'Datos inválidos', details: error.issues },
+        { error: 'Datos inválidos', code: 'invalid', details: error.issues },
         { status: 422 },
       );
     }

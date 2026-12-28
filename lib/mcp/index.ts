@@ -1,7 +1,8 @@
 import 'server-only';
 
 import type { AgentActor } from '@/lib/auth/agent';
-import { DomainError } from '@/lib/domain/errors';
+import { DomainError, errorBody } from '@/lib/domain/errors';
+import { NOTE_TOOLS } from '@/lib/mcp/tools-notes';
 import { FLOW_TOOLS } from '@/lib/mcp/tools-flow';
 import { WORKSPACE_TOOLS } from '@/lib/mcp/tools-workspace';
 import {
@@ -24,6 +25,7 @@ import { requireScope, ToolError, type ToolDefinition } from '@/lib/mcp/shared';
 const ALL_TOOLS: ToolDefinition[] = (() => {
   const byName = new Map<string, ToolDefinition>();
   for (const tool of WORKSPACE_TOOLS) byName.set(tool.name, tool);
+  for (const tool of NOTE_TOOLS) byName.set(tool.name, tool);
   for (const tool of FLOW_TOOLS) byName.set(tool.name, tool);
   return [...byName.values()];
 })();
@@ -43,6 +45,9 @@ const INSTRUCTIONS = [
   'la decisión en el campo approvals. Si decision es "approved", usa payloadEdited si viene (la',
   'persona cambió tus argumentos). Si es "rejected", lee reason y cambia de plan: no lo reintentes',
   'igual. Una aprobación caducada llega como "rejected".',
+  '',
+  'Notas: search_notes → get_note → update_note con expectedRevision → submit_note. Solo se',
+  'editan en draft o changes_requested; los comentarios están en get_note_feedback.',
   '',
   'El lease caduca. Si dejas de llamar, la tarea vuelve a la cola y la puede coger otro.',
 ].join('\n');
@@ -80,10 +85,12 @@ export async function callTool(
 
   try {
     requireScope(actor, tool.scope);
-    return textResult(await tool.run({ actor }, args as never));
+    return textResult(await tool.run({ actor }, args as never), tool.compact);
   } catch (error) {
-    if (error instanceof DomainError) return errorResult(error.message);
-    if (error instanceof ToolError) return errorResult(error.message);
+    // Structured, so a model can tell a conflict from a refusal and act on it.
+    if (error instanceof DomainError || error instanceof ToolError) {
+      return errorResult(JSON.stringify(errorBody(error)));
+    }
 
     console.error(`[mcp] ${name} falló`, error);
     return errorResult('Error interno al ejecutar la herramienta');

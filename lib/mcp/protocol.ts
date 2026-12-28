@@ -76,8 +76,8 @@ export function failure(
 }
 
 /** Anything a tool returns, rendered as the text the model will read. */
-export function textResult(value: unknown): ToolResult {
-  const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+export function textResult(value: unknown, compact = false): ToolResult {
+  const text = typeof value === 'string' ? value : JSON.stringify(value, null, compact ? 0 : 2);
   return { content: [{ type: 'text', text }] };
 }
 

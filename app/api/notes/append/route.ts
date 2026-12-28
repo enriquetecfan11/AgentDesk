@@ -1,5 +1,4 @@
 import { json, parseJson, requireApiUser, route } from '@/lib/api/http';
-import { mapNoteError } from '@/lib/api/note-errors';
 import { logActivity } from '@/lib/domain/activity';
 import { appendToNote } from '@/lib/domain/notes';
 import { HUMAN_VIEWER } from '@/lib/domain/note-access';
@@ -19,12 +18,7 @@ export async function POST(request: Request) {
     const user = await requireApiUser();
     const input = await parseJson(request, noteAppendSchema);
 
-    let result;
-    try {
-      result = await appendToNote(HUMAN_VIEWER, input, { type: 'human', id: user.id, name: user.name });
-    } catch (error) {
-      mapNoteError(error);
-    }
+    const result = await appendToNote(HUMAN_VIEWER, input, { type: 'human', id: user.id, name: user.name });
 
     await logActivity({
       actor: { type: 'human', id: user.id, name: user.name },

@@ -1,5 +1,4 @@
 import { HttpError, json, parseJson, requireApiUser, requireUuid, route } from '@/lib/api/http';
-import { mapNoteError } from '@/lib/api/note-errors';
 import { logActivity } from '@/lib/domain/activity';
 import { HUMAN_VIEWER } from '@/lib/domain/note-access';
 import { transitionNote } from '@/lib/domain/notes';
@@ -17,12 +16,7 @@ export async function POST(request: Request, { params }: Context) {
     const id = requireUuid((await params).id, 'Nota no encontrada');
     const input = await parseJson(request, noteTransitionSchema);
 
-    let detail;
-    try {
-      detail = await transitionNote(HUMAN_VIEWER, id, input, { id: user.id, name: user.name });
-    } catch (error) {
-      mapNoteError(error);
-    }
+    const detail = await transitionNote(HUMAN_VIEWER, id, input, { id: user.id, name: user.name });
     if (!detail) throw new HttpError(404, 'Nota no encontrada');
 
     await logActivity({

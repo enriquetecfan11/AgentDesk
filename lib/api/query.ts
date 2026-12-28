@@ -5,6 +5,7 @@ import type { TaskFilters } from '@/lib/domain/tasks';
 import {
   noteAuthorTypeSchema,
   noteListQuerySchema,
+  noteStatusSchema,
   taskPriority,
   taskStatus,
 } from '@/lib/validation';
@@ -80,8 +81,12 @@ export function noteFiltersFromUrl(url: string): {
   const parsed = noteListQuerySchema.safeParse(Object.fromEntries(params));
 
   if (parsed.success) {
-    const { q, projectId, authorType, authorId, limit, offset } = parsed.data;
-    return { filters: { search: q || undefined, projectId, authorType, authorId }, limit, offset };
+    const { q, projectId, authorType, authorId, status, limit, offset } = parsed.data;
+    return {
+      filters: { search: q || undefined, projectId, authorType, authorId, status },
+      limit,
+      offset,
+    };
   }
 
   // A single malformed value must not discard the rest of the query.
@@ -98,6 +103,9 @@ export function noteFiltersFromUrl(url: string): {
 
   const authorType = noteAuthorTypeSchema.safeParse(params.get('authorType'));
   if (authorType.success) filters.authorType = authorType.data;
+
+  const status = noteStatusSchema.safeParse(params.get('status'));
+  if (status.success) filters.status = status.data;
 
   const limit = z.coerce.number().int().min(1).max(500).safeParse(params.get('limit') ?? 100);
   const offset = z.coerce.number().int().min(0).safeParse(params.get('offset') ?? 0);
