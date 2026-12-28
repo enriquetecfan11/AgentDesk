@@ -5,7 +5,7 @@ import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { TERMINAL_RUN_STATUSES, type RunStatusValue } from '@/lib/constants';
 import { db } from '@/lib/db/client';
 import { agents, artifacts, runs, runLogs, tasks } from '@/lib/db/schema';
-import { updateDelegationStatus } from '@/lib/domain/delegations';
+import { followRun } from '@/lib/domain/delegation-flow';
 import { serializeArtifact, serializeRun, serializeRunLog } from '@/lib/domain/serialize';
 import { emitEvent } from '@/lib/domain/events';
 import { safeFileName, saveUpload, removeUpload, removeUploadDir } from '@/lib/storage';
@@ -142,7 +142,7 @@ export async function createRun(input: CreateRunInput): Promise<RunDTO> {
   // Starting work on a delegation is what moves it to "in progress"; the agent
   // should not have to say the same thing twice.
   if (input.delegationId) {
-    await updateDelegationStatus(input.delegationId, { status: 'in_progress' });
+    await followRun(input.delegationId, 'in_progress');
   }
 
   const run = (await getRun(row.id))!;
@@ -189,9 +189,7 @@ export async function updateRun(id: string, input: RunUpdateInput): Promise<RunD
 
   // A run that closes closes its delegation with it.
   if (row.delegationId && input.status && TERMINAL_RUN_STATUSES.includes(input.status)) {
-    await updateDelegationStatus(row.delegationId, {
-      status: input.status === 'succeeded' ? 'completed' : 'failed',
-    });
+    await followRun(row.delegationId, input.status === 'succeeded' ? 'completed' : 'failed');
   }
 
   emitEvent('run.updated', { id: run.id, status: run.status, agentId: run.agentId, run });

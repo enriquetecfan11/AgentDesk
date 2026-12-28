@@ -248,6 +248,8 @@ export const delegations = {
 
 export const runs = {
   getRun: async (id: string) => (db.runs.has(id) ? { ...db.runs.get(id)! } : null),
+  getRunDetail: async (id: string) =>
+    db.runs.has(id) ? { run: { ...db.runs.get(id)! }, logs: [], artifacts: [] } : null,
   listRuns: async () => [],
   createRun: async (input: Row) => ({ ...run(input.agentId, input) }),
   updateRun: async (id: string, patch: Row) => {
@@ -264,3 +266,10 @@ export const notes = {
   getNote: async (id: string) => (db.notes.has(id) ? { note: db.notes.get(id) } : null),
   deleteNote: async (id: string) => db.notes.delete(id),
 };
+
+export const agents = {
+  getAgent: async (id: string) =>
+    id === A || id === B ? { id, name: 'Agente', status: 'active' } : null,
+};
+
+export const session = { getSessionUser: async () => ({ id: HUMAN, name: 'Humano' }) };

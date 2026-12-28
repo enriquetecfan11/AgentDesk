@@ -7,13 +7,19 @@ import { toolRisk } from '@/lib/agent-flow/policy';
 import type { ApprovalStatusValue, RiskLevelValue, TaskStatusValue } from '@/lib/constants';
 import { db } from '@/lib/db/client';
 import { agents, approvals, tasks, users } from '@/lib/db/schema';
-import { conflict } from '@/lib/domain/errors';
+import { conflict, invalid } from '@/lib/domain/errors';
 import { emitEvent } from '@/lib/domain/events';
-import { createDelegation } from '@/lib/domain/delegations';
+import { getAgent } from '@/lib/domain/agents';
+import { announceDelegation, insertDelegation } from '@/lib/domain/delegations';
 import { serializeApproval } from '@/lib/domain/serialize';
 import { getEnv } from '@/lib/env';
 import type { ApprovalDTO, DelegationDTO } from '@/lib/types';
-import type { ApprovalDecisionInput, ApprovalRequestInput } from '@/lib/validation';
+import {
+  delegationCreateSchema,
+  type ApprovalDecisionInput,
+  type ApprovalRequestInput,
+  type DelegationCreateInput,
+} from '@/lib/validation';
 
 /**
  * The human-in-the-loop gate.
@@ -317,20 +323,49 @@ export async function decideApproval(
   // the inbox can always show the two side by side.
   const edited = input.action === 'approve' && input.payload !== undefined ? input.payload : undefined;
 
-  const [row] = await db
-    .update(approvals)
-    .set({
-      status,
-      reason: input.reason ?? null,
-      ...(edited === undefined ? {} : { payloadEdited: edited }),
-      decidedByUserId: user.id,
-      decidedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(approvals.id, id), eq(approvals.status, 'pending')))
-    .returning({ id: approvals.id });
+  // Checked before deciding: an approval that cannot be carried out must stay
+  // open, not end up "approved" with nothing to show for it.
+  const current = await getApproval(id);
+  const toDelegate =
+    status === 'approved' && current?.status === 'pending' && current.tool === 'propose_delegation'
+      ? await delegationFrom(current, edited ?? current.payload)
+      : null;
 
-  if (!row) {
+  // The decision and the one thing AgentDesk executes itself, or neither.
+  const outcome = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(approvals)
+      .set({
+        status,
+        reason: input.reason ?? null,
+        ...(edited === undefined ? {} : { payloadEdited: edited }),
+        ...(toDelegate ? { consumedAt: new Date() } : {}),
+        decidedByUserId: user.id,
+        decidedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(approvals.id, id), eq(approvals.status, 'pending')))
+      .returning({ id: approvals.id });
+
+    if (!row) return null;
+    if (!toDelegate || !current) return { delegationId: null };
+
+    const delegationId = await insertDelegation(tx, toDelegate, {
+      type: 'human',
+      id: user.id,
+      name: user.name,
+    });
+    // The proposer lets go of the task so the delegate can claim it.
+    if (toDelegate.toAgentId !== current.agentId) {
+      await tx
+        .update(tasks)
+        .set({ claimedByAgentId: null, claimId: null, leaseExpiresAt: null })
+        .where(and(eq(tasks.id, current.taskId), eq(tasks.claimedByAgentId, current.agentId)));
+    }
+    return { delegationId };
+  });
+
+  if (!outcome) {
     const current = await getApproval(id);
     if (!current) return { ok: false, reason: 'not_found', approval: null };
     return { ok: false, reason: 'already_decided', approval: current };
@@ -338,11 +373,9 @@ export async function decideApproval(
 
   const approval = (await getApproval(id))!;
 
-  // The one thing AgentDesk executes itself: a delegation it owns end to end.
-  const delegation =
-    status === 'approved' && approval.tool === 'propose_delegation'
-      ? await materialiseDelegation(approval, user)
-      : null;
+  const delegation = outcome.delegationId
+    ? await announceDelegation(outcome.delegationId)
+    : null;
 
   emitEvent('approval.decided', {
     id: approval.id,
@@ -357,31 +390,27 @@ export async function decideApproval(
 }
 
 /**
- * Turns an approved `propose_delegation` into the real thing.
+ * What an approved `propose_delegation` will create, validated.
  *
- * `requiresApproval` is false on purpose: the gate the delegation would open
- * is the gate that was just cleared, and asking twice for the same permission
- * is how an inbox stops being read.
+ * `requiresApproval` is false on purpose: the gate the delegation would open is
+ * the one being cleared, and asking twice is how an inbox stops being read.
  */
-async function materialiseDelegation(
+async function delegationFrom(
   approval: ApprovalDTO,
-  user: { id: string; name: string },
-): Promise<DelegationDTO | null> {
-  const payload = approval.payloadEdited ?? approval.payload;
-  const toAgentId = typeof payload.toAgentId === 'string' ? payload.toAgentId : null;
-  if (!toAgentId) return null;
+  payload: Record<string, unknown>,
+): Promise<DelegationCreateInput> {
+  const parsed = delegationCreateSchema.safeParse({
+    toAgentId: payload.toAgentId,
+    title: typeof payload.title === 'string' && payload.title.trim() ? payload.title : approval.title,
+    instructions: typeof payload.instructions === 'string' ? payload.instructions : null,
+    taskId: approval.taskId,
+    requiresApproval: false,
+  });
+  if (!parsed.success) throw invalid('Los datos de la delegación no son válidos: corrígelos');
 
-  const title = typeof payload.title === 'string' && payload.title.trim() ? payload.title : approval.title;
-  const instructions = typeof payload.instructions === 'string' ? payload.instructions : null;
-
-  return createDelegation(
-    {
-      toAgentId,
-      title,
-      instructions,
-      taskId: approval.taskId,
-      requiresApproval: false,
-    },
-    { type: 'human', id: user.id, name: user.name },
-  );
+  const target = await getAgent(parsed.data.toAgentId);
+  if (!target || target.status === 'archived') {
+    throw invalid('El agente destino no existe o está archivado');
+  }
+  return parsed.data;
 }

@@ -17,6 +17,7 @@ import {
   park,
   parkedResult,
 } from '@/lib/domain/authorization';
+import { proposeDelegation } from '@/lib/domain/delegation-flow';
 import {
   claimNextTask,
   claimTask,
@@ -561,22 +562,8 @@ const proposeDelegationTool: ToolDefinition = {
     const args = parseArgs(proposeDelegationArgs, raw);
     const task = await loadTask(args.taskId);
 
-    assertCanPropose(task, ctx.actor);
-
-    // Always parked, never consumed here: AgentDesk creates the delegation when
-    // the person approves.
-    const approval = await park(ctx.actor, task, {
-      operation: 'propose_delegation',
-      risk: 'high',
-      title: args.title,
-      summary: args.summary ?? null,
-      payload: {
-        toAgentId: args.toAgentId,
-        title: args.title,
-        instructions: args.instructions ?? null,
-        taskId: args.taskId,
-      },
-    });
+    // Always parked: AgentDesk creates the delegation when the person approves.
+    const approval = await proposeDelegation(ctx.actor, task, args);
 
     return parkedResult(approval);
   },

@@ -2,7 +2,8 @@ import { HttpError, json, parseJson, requireUuid, route } from '@/lib/api/http';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
 import { addTaskComment } from '@/lib/domain/comments';
-import { getDelegation, updateDelegationStatus } from '@/lib/domain/delegations';
+import { transitionDelegation } from '@/lib/domain/delegation-flow';
+import { getDelegation } from '@/lib/domain/delegations';
 import { delegationUpdateSchema } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -51,8 +52,7 @@ export async function PATCH(request: Request, { params }: Context) {
     const { actor, id, delegation } = await requireOwnDelegation(request, (await params).id);
     const input = await parseJson(request, delegationUpdateSchema);
 
-    const updated = await updateDelegationStatus(id, { status: input.status });
-    if (!updated) throw new HttpError(404, 'Delegación no encontrada');
+    const updated = await transitionDelegation(delegation, input.status);
 
     if (input.note && delegation.taskId) {
       await addTaskComment(delegation.taskId, agentActivityActor(actor), input.note);

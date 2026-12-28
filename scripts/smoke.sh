@@ -934,6 +934,20 @@ curl -fsS -b "$JAR" -X PATCH "$BASE/api/approvals/$(printf '%s' "$held" | jget a
 [ "$(rest_patch '{"status":"review"}')" = "202" ] \
   && ok "y la aprobación no vale dos veces" || bad "la aprobación se reutilizó"
 
+# P0-03: un agente solo puede pedir una delegación, nunca crearla ni adelantarla.
+asked="$(rest "$flow_token" -X POST "$BASE/api/v1/delegations" \
+  -d "{\"toAgentId\":\"$OTHER_AGENT_ID\",\"title\":\"Smoke: por REST\",\"taskId\":\"$FLOW_TASK_ID\"}")"
+[ "$(printf '%s' "$asked" | jget status)" = "pending_approval" ] \
+  && ok "delegar por REST queda pendiente de aprobación" || bad "REST creó la delegación sin permiso"
+[ "$(status -b "$JAR" -X PATCH "$BASE/api/approvals/$(printf '%s' "$asked" | jget approvalId)" \
+  -H 'Content-Type: application/json' -d '{"action":"approve","payload":{"toAgentId":"00000000-0000-4000-8000-000000000000","title":"x"}}')" = "422" ] \
+  && ok "aprobar hacia un agente inexistente → 422 y sigue pendiente" || bad "la aprobación incoherente no se rechazó"
+
+gated_id="$(curl -fsS -b "$JAR" -X POST "$BASE/api/delegations" -H 'Content-Type: application/json' \
+  -d "{\"toAgentId\":\"$AGENT_ID\",\"title\":\"Smoke: con puerta\",\"requiresApproval\":true}" | jget delegation.id)"
+[ "$(rest "$flow_token" -o /dev/null -w '%{http_code}' -X PATCH "$BASE/api/v1/delegations/$gated_id" -d '{"status":"completed"}')" != "200" ] \
+  && ok "una delegación sin aprobar no se puede completar" || bad "se completó sin aprobación"
+
 # ---------------------------------------------------------------------------
 step "12. Limpieza"
 # ---------------------------------------------------------------------------

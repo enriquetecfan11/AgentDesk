@@ -11,8 +11,8 @@ import {
   getDelegation,
   getQueue,
   listDelegations,
-  updateDelegationStatus,
 } from '@/lib/domain/delegations';
+import { assertCanRunDelegation, transitionDelegation } from '@/lib/domain/delegation-flow';
 import {
   appendToNote,
   createNote,
@@ -33,6 +33,7 @@ import {
   assertCanModifyTask,
   assertNotAssigningToOtherAgent,
   assertNotHeldByOther,
+  assertRunStatusChange,
   authorizeAction,
   parkedResult,
   sanitizeTaskPatch,
@@ -706,8 +707,7 @@ const updateDelegationTool: ToolDefinition = {
       throw new ToolError('Esa delegación no es tuya');
     }
 
-    const delegation = await updateDelegationStatus(args.delegationId, { status: args.status });
-    if (!delegation) throw new ToolError(`No existe la delegación ${args.delegationId}`);
+    const delegation = await transitionDelegation(current, args.status);
 
     if (args.note && delegation.taskId) {
       await addTaskComment(delegation.taskId, agentActivityActor(ctx.actor), args.note);
@@ -746,6 +746,7 @@ const startRunTool: ToolDefinition = {
   run: async (ctx: ToolContext, raw) => {
     const input = parseArgs(runCreateSchema, raw);
     if (input.taskId) assertNotHeldByOther(await loadTask(input.taskId), ctx.actor);
+    if (input.delegationId) await assertCanRunDelegation(input.delegationId, ctx.actor);
     const run = await createRun({ ...input, agentId: ctx.actor.agentId });
     return { run: { id: run.id, status: run.status } };
   },
@@ -827,7 +828,7 @@ const finishRunTool: ToolDefinition = {
   scope: 'runs:write',
   run: async (ctx: ToolContext, raw) => {
     const { runId, ...patch } = parseArgs(finishRunArgs, raw);
-    await ownRun(runId, ctx.actor);
+    assertRunStatusChange(await ownRun(runId, ctx.actor), patch.status);
     const run = await updateRun(runId, patch);
     if (!run) throw new ToolError(`No existe el run ${runId}`);
     return { run: { id: run.id, status: run.status, durationMs: run.durationMs } };

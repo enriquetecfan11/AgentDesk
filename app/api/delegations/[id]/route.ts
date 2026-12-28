@@ -1,7 +1,8 @@
 import { HttpError, json, requireApiUser, requireUuid, route } from '@/lib/api/http';
 import { logActivity } from '@/lib/domain/activity';
 import { addTaskComment } from '@/lib/domain/comments';
-import { getDelegation, updateDelegationStatus } from '@/lib/domain/delegations';
+import { approveDelegation, transitionDelegation } from '@/lib/domain/delegation-flow';
+import { getDelegation } from '@/lib/domain/delegations';
 import { delegationReviewSchema, delegationUpdateSchema } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -32,12 +33,9 @@ export async function PATCH(request: Request, { params }: Context) {
     if (review.success) {
       const approve = review.data.action === 'approve';
 
-      const delegation = await updateDelegationStatus(id, {
-        status: approve ? 'pending' : 'cancelled',
-        approve,
-      });
-
-      if (!delegation) throw new HttpError(404, 'Delegación no encontrada');
+      const delegation = approve
+        ? await approveDelegation(before)
+        : await transitionDelegation(before, 'cancelled');
 
       await logActivity({
         actor: { type: 'human', id: user.id, name: user.name },
@@ -53,8 +51,7 @@ export async function PATCH(request: Request, { params }: Context) {
     const parsed = delegationUpdateSchema.safeParse(raw);
     if (!parsed.success) throw new HttpError(422, 'Datos inválidos', parsed.error.issues);
 
-    const delegation = await updateDelegationStatus(id, { status: parsed.data.status });
-    if (!delegation) throw new HttpError(404, 'Delegación no encontrada');
+    const delegation = await transitionDelegation(before, parsed.data.status);
 
     if (parsed.data.note && delegation.taskId) {
       await addTaskComment(

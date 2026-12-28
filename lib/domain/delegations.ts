@@ -24,6 +24,12 @@ export type DelegationFilters = {
   limit?: number;
 };
 
+/** SQL form of `isDelegationApproved`. */
+const APPROVED = or(
+  isNotNull(delegations.approvedAt),
+  and(eq(delegations.fromType, 'human'), eq(delegations.requiresApproval, false)),
+);
+
 const SELECTION = {
   delegation: delegations,
   agent: { id: agents.id, name: agents.name },
@@ -41,8 +47,7 @@ export async function listDelegations(
 
   if (filters.actionableOnly) {
     conditions.push(inArray(delegations.status, OPEN_DELEGATION_STATUSES));
-    // Either approval was never needed, or a human already gave it.
-    conditions.push(or(eq(delegations.requiresApproval, false), isNotNull(delegations.approvedAt)));
+    conditions.push(APPROVED);
   }
 
   const rows = await db
@@ -92,21 +97,22 @@ export async function hasActiveDelegation(taskId: string, agentId: string): Prom
         eq(delegations.taskId, taskId),
         eq(delegations.toAgentId, agentId),
         inArray(delegations.status, OPEN_DELEGATION_STATUSES),
-        or(
-          isNotNull(delegations.approvedAt),
-          and(eq(delegations.fromType, 'human'), eq(delegations.requiresApproval, false)),
-        ),
+        APPROVED,
       ),
     )
     .limit(1);
   return Boolean(row);
 }
 
-export async function createDelegation(
+type Executor = Pick<typeof db, 'insert'>;
+
+/** Stores the row. Inside a transaction, announce it after committing. */
+export async function insertDelegation(
+  executor: Executor,
   input: DelegationCreateInput,
   from: ActivityActor,
-): Promise<DelegationDTO> {
-  const [row] = await db
+): Promise<string> {
+  const [row] = await executor
     .insert(delegations)
     .values({
       fromType: from.type,
@@ -118,26 +124,34 @@ export async function createDelegation(
       requiresApproval: input.requiresApproval,
       status: 'pending',
     })
-    .returning();
+    .returning({ id: delegations.id });
+  return row.id;
+}
 
-  const delegation = (await getDelegation(row.id))!;
-  emitEvent('delegation.updated', { id: delegation.id, status: delegation.status, delegation });
+export async function announceDelegation(id: string): Promise<DelegationDTO> {
+  const delegation = (await getDelegation(id))!;
+  emitEvent('delegation.updated', { id, status: delegation.status, delegation });
   return delegation;
+}
+
+export async function createDelegation(
+  input: DelegationCreateInput,
+  from: ActivityActor,
+): Promise<DelegationDTO> {
+  return announceDelegation(await insertDelegation(db, input, from));
 }
 
 export type DelegationTransition = {
   status: DelegationStatusValue;
   /** Set by a human when clearing an approval gate. */
   approve?: boolean;
+  /** Only write if it is still in this state. */
+  from?: DelegationStatusValue;
 };
 
 /**
- * Moves a delegation along.
- *
- * The states are not policed with a strict machine: an agent that fails twice
- * and then succeeds is normal, and refusing the transition would only push the
- * bookkeeping into the agent. What is enforced is that closing a delegation
- * stamps the approval when one was required.
+ * Writes a status. Whether the move is allowed is decided in
+ * `lib/domain/delegation-flow.ts`: call that instead.
  */
 export async function updateDelegationStatus(
   id: string,
@@ -150,7 +164,13 @@ export async function updateDelegationStatus(
 
   if (input.approve) patch.approvedAt = new Date();
 
-  const [row] = await db.update(delegations).set(patch).where(eq(delegations.id, id)).returning();
+  const [row] = await db
+    .update(delegations)
+    .set(patch)
+    .where(
+      and(eq(delegations.id, id), input.from ? eq(delegations.status, input.from) : undefined),
+    )
+    .returning();
   if (!row) return null;
 
   const delegation = (await getDelegation(id))!;

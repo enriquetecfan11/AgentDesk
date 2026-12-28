@@ -3,6 +3,7 @@ import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { RUN_STATUSES, type RunStatusValue } from '@/lib/constants';
 import { logActivity } from '@/lib/domain/activity';
 import { assertNotHeldByOther } from '@/lib/domain/authorization';
+import { assertCanRunDelegation } from '@/lib/domain/delegation-flow';
 import { createRun, listRuns } from '@/lib/domain/runs';
 import { getTask } from '@/lib/domain/tasks';
 import { runCreateSchema } from '@/lib/validation';
@@ -53,6 +54,8 @@ export async function POST(request: Request) {
       if (!task) throw new HttpError(422, 'La tarea no existe');
       assertNotHeldByOther(task, actor);
     }
+
+    if (input.delegationId) await assertCanRunDelegation(input.delegationId, actor);
 
     const run = await createRun({
       agentId: actor.agentId,

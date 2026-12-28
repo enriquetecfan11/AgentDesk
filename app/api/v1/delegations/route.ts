@@ -1,7 +1,9 @@
-import { json, parseJson, route } from '@/lib/api/http';
-import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
-import { logActivity } from '@/lib/domain/activity';
-import { createDelegation, listDelegations } from '@/lib/domain/delegations';
+import { HttpError, json, parseJson, route } from '@/lib/api/http';
+import { requireAgent } from '@/lib/auth/agent';
+import { parkedResult } from '@/lib/domain/authorization';
+import { proposeDelegation } from '@/lib/domain/delegation-flow';
+import { listDelegations } from '@/lib/domain/delegations';
+import { getTask } from '@/lib/domain/tasks';
 import type { DelegationStatusValue } from '@/lib/constants';
 import { DELEGATION_STATUSES } from '@/lib/constants';
 import { delegationCreateSchema } from '@/lib/validation';
@@ -44,29 +46,20 @@ export async function GET(request: Request) {
 /**
  * POST /api/v1/delegations
  *
- * Agents delegate to each other. The origin is always the authenticated agent,
- * never a value taken from the body.
+ * Agents may only ask. The request lands in the human's approvals inbox (202)
+ * and the delegation is created when they approve it. `taskId` is required:
+ * it is what the approval hangs from. `requiresApproval` is ignored.
  */
 export async function POST(request: Request) {
   return route(async () => {
     const actor = await requireAgent(request, 'delegations:write');
     const input = await parseJson(request, delegationCreateSchema);
 
-    const delegation = await createDelegation(input, agentActivityActor(actor));
+    if (!input.taskId) throw new HttpError(422, 'Falta taskId: toda delegación de un agente va ligada a una tarea');
+    const task = await getTask(input.taskId);
+    if (!task) throw new HttpError(422, 'La tarea no existe');
 
-    await logActivity({
-      actor: agentActivityActor(actor),
-      action: 'delegation.created',
-      entityType: 'delegation',
-      entityId: delegation.id,
-      meta: {
-        title: delegation.title,
-        toAgentId: delegation.toAgentId,
-        taskId: delegation.taskId,
-        via: 'api',
-      },
-    });
-
-    return json({ delegation }, { status: 201 });
+    const approval = await proposeDelegation(actor, task, input);
+    return json(parkedResult(approval), { status: 202 });
   });
 }

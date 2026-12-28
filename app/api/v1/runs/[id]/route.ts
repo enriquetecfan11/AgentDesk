@@ -1,6 +1,7 @@
 import { HttpError, json, parseJson, requireUuid, route } from '@/lib/api/http';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
+import { assertRunStatusChange } from '@/lib/domain/authorization';
 import { getRunDetail, updateRun } from '@/lib/domain/runs';
 import { runUpdateSchema } from '@/lib/validation';
 
@@ -44,6 +45,7 @@ export async function PATCH(request: Request, { params }: Context) {
     }
 
     const input = await parseJson(request, runUpdateSchema);
+    assertRunStatusChange(detail.run, input.status);
     const run = await updateRun(id, input);
     if (!run) throw new HttpError(404, 'Run no encontrado');
 

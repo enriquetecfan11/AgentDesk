@@ -14,11 +14,15 @@ import 'server-only';
  */
 import { holdsLease, isLeaseLive } from '@/lib/agent-flow/lease';
 import { gate, RESERVED_OPERATIONS } from '@/lib/agent-flow/policy';
-import type { TaskAutonomyValue } from '@/lib/constants';
+import {
+  TERMINAL_RUN_STATUSES,
+  type RunStatusValue,
+  type TaskAutonomyValue,
+} from '@/lib/constants';
 import { logActivity } from '@/lib/domain/activity';
 import { consumeApproval, createApproval } from '@/lib/domain/approvals';
 import { hasActiveDelegation } from '@/lib/domain/delegations';
-import { forbidden } from '@/lib/domain/errors';
+import { conflict, forbidden } from '@/lib/domain/errors';
 import type { ApprovalDTO, TaskDTO } from '@/lib/types';
 
 export type Agent = { agentId: string; agentName: string };
@@ -149,6 +153,13 @@ export function assertCanDeleteNote(
 
 export function assertOwnRun(run: { agentId: string }, agent: Agent): void {
   if (run.agentId !== agent.agentId) throw forbidden('Este run no es de este agente');
+}
+
+/** A finished run stays finished: reopening it would reopen its delegation. */
+export function assertRunStatusChange(run: { status: RunStatusValue }, next?: RunStatusValue): void {
+  if (next && next !== run.status && TERMINAL_RUN_STATUSES.includes(run.status)) {
+    throw conflict('El run ya está cerrado: abre otro');
+  }
 }
 
 // ---------------------------------------------------------------------------
