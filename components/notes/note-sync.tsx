@@ -101,10 +101,15 @@ export function NoteSync({ note, onChanged }: { note: NoteDTO; onChanged: () => 
         <p className="break-all text-muted-foreground">
           {VAULT_LABELS[link.vault]} · {link.path}
           {link.syncedAt && ` · v${link.syncedVersion}, ${formatTimestamp(link.syncedAt)}`}
-          {link.syncedHash && (
-            <span title={link.syncedHash}> · SHA-256 {link.syncedHash.slice(0, 8)}</span>
-          )}
         </p>
+      )}
+      {link?.syncedHash && (
+        <details>
+          <summary className="cursor-pointer text-muted-foreground">Detalles técnicos</summary>
+          <p className="mt-1 break-all font-mono text-[11px] text-muted-foreground">
+            SHA-256 {link.syncedHash}
+          </p>
+        </details>
       )}
       {link?.message && <p className="text-amber-600 dark:text-amber-500">{link.message}</p>}
       {last?.status === 'failed' && <p className="text-destructive">{last.error}</p>}

@@ -1,16 +1,17 @@
 'use client';
 
-import { Settings2 } from 'lucide-react';
+import { ListFilter } from 'lucide-react';
 
 import { FilterSelect } from '@/components/notes/filter-select';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { NOTE_STATUSES, NOTE_STATUS_LABELS } from '@/lib/notes/lifecycle';
 import type { AgentDTO, AgentGroupDTO, NoteOrganizationDTO } from '@/lib/types';
-import { cn } from '@/lib/utils';
 
 export type Filters = {
-  /** A state, `review` for the inbox, or everything. */
+  /** A lifecycle state or `review` for the inbox. */
   view?: string;
+  collection?: 'mine' | 'recent' | 'favorite';
   groupId?: string;
   authorId?: string;
   authorType?: string;
@@ -19,82 +20,67 @@ export type Filters = {
   tag?: string;
 };
 
-export function filterParams(filters: Filters, search: string): URLSearchParams {
-  const { view, ...rest } = filters;
+export function filterParams(filters: Filters, search: string, sort = ''): URLSearchParams {
+  const { view, collection, ...rest } = filters;
   const params = new URLSearchParams();
   if (view === 'review') params.set('review', '1');
   else if (view) params.set('status', view);
   for (const [key, value] of Object.entries(rest)) if (value) params.set(key, value);
+  if (collection === 'mine') params.set('authorType', 'human');
+  if (collection === 'recent') params.set('recent', '1');
+  if (collection === 'favorite') params.set('favorite', '1');
   if (search.trim()) params.set('q', search.trim());
+  if (sort) params.set('sort', sort);
   return params;
 }
 
-/** States, the review inbox and every other filter. */
-export function NoteFilters({
+/** The refinements that apply on top of what the explorer selected. */
+export function FilterMenu({
   filters,
-  counts,
   organization,
   agents,
   groups,
   onChange,
-  onOrganize,
 }: {
   filters: Filters;
-  counts: Record<string, number>;
   organization: NoteOrganizationDTO;
   agents: AgentDTO[];
   groups: AgentGroupDTO[];
   onChange: (filters: Filters) => void;
-  onOrganize: () => void;
 }) {
-  const inbox = (counts.pending_review ?? 0) + (counts.in_review ?? 0);
-  const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
+  const active = Object.values(filters).filter(Boolean).length;
   const set = (key: keyof Filters) => (value: string | null) =>
     onChange({ ...filters, [key]: value ?? undefined });
 
-  const views = [
-    { value: undefined, label: 'Todas', count: total },
-    { value: 'review', label: 'Por revisar', count: inbox },
-    ...NOTE_STATUSES.map((status) => ({
-      value: status as string,
-      label: NOTE_STATUS_LABELS[status],
-      count: counts[status] ?? 0,
-    })),
-  ];
-
   return (
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-2 pb-3">
-      <nav aria-label="Estados">
-        <ul>
-          {views.map((view) => (
-            <li key={view.label}>
-              <button
-                type="button"
-                aria-current={filters.view === view.value}
-                onClick={() => onChange({ ...filters, view: view.value })}
-                className={cn(
-                  'flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-xs hover:bg-muted/50',
-                  filters.view === view.value && 'bg-muted font-medium',
-                )}
-              >
-                {view.label}
-                <span
-                  className={cn(
-                    'tabular-nums text-muted-foreground',
-                    view.value === 'review' &&
-                      view.count > 0 &&
-                      'rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground',
-                  )}
-                >
-                  {view.count}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      <div className="space-y-2 border-t border-border pt-3">
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-1 px-2 text-[11px] text-muted-foreground"
+          aria-label={active ? `Filtros (${active} activos)` : 'Filtros'}
+        >
+          <ListFilter className="size-3.5" />
+          Filtros
+          {active > 0 && (
+            <span className="rounded-full bg-accent px-1.5 text-[10px] leading-4 text-accent-foreground">
+              {active}
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 space-y-2 p-3">
+        <FilterSelect
+          label="Estado"
+          empty="Todos"
+          value={filters.view}
+          options={[
+            { value: 'review', label: 'Por revisar' },
+            ...NOTE_STATUSES.map((status) => ({ value: status, label: NOTE_STATUS_LABELS[status] })),
+          ]}
+          onChange={set('view')}
+        />
         <FilterSelect
           label="Ecosistema"
           empty="Todos"
@@ -146,17 +132,16 @@ export function NoteFilters({
           options={organization.tags.map((tag) => ({ value: tag.name, label: tag.name }))}
           onChange={set('tag')}
         />
-
-        <div className="flex flex-wrap gap-1 pt-1">
-          <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => onChange({})}>
-            Limpiar filtros
-          </Button>
-          <Button size="sm" variant="outline" className="h-7 gap-1 px-2 text-[11px]" onClick={onOrganize}>
-            <Settings2 className="size-3.5" />
-            Organizar
-          </Button>
-        </div>
-      </div>
-    </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-7 px-2 text-[11px]"
+          disabled={active === 0}
+          onClick={() => onChange({})}
+        >
+          Limpiar filtros
+        </Button>
+      </PopoverContent>
+    </Popover>
   );
 }

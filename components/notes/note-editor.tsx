@@ -1,20 +1,35 @@
 'use client';
 
-import { ArrowLeft, Check, Eye, Info, Loader2, Pencil, Trash2, TriangleAlert } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  Columns2,
+  Eye,
+  Info,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Pencil,
+  Star,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 
 import { ConfirmButton } from '@/components/notes/confirm-button';
 import { MarkdownView } from '@/components/notes/markdown-view';
 import { NoteActions } from '@/components/notes/note-review';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { NOTE_STATUS_LABELS, type NoteAction } from '@/lib/notes/lifecycle';
 import type { NoteDetailDTO, NoteRef } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 const AUTOSAVE_DELAY = 900;
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+export type EditorMode = 'edit' | 'split' | 'preview';
 
 /** The text a draft was started from. */
 export type DraftBase = { title: string; contentMd: string; revision: number };
@@ -22,7 +37,7 @@ type Draft = { title: string; contentMd: string; base: DraftBase };
 
 export const draftKey = (noteId: string) => `agentdesk:note-draft:${noteId}`;
 
-function readDraft(noteId: string): Draft | null {
+export function readDraft(noteId: string): Draft | null {
   try {
     return JSON.parse(window.localStorage.getItem(draftKey(noteId)) ?? 'null') as Draft | null;
   } catch {
@@ -36,17 +51,36 @@ const baseOf = ({ note }: NoteDetailDTO): DraftBase => ({
   revision: note.revision,
 });
 
+const MODES = [
+  { id: 'edit', label: 'Editar', icon: Pencil },
+  { id: 'split', label: 'Vista dividida', icon: Columns2 },
+  { id: 'preview', label: 'Vista previa', icon: Eye },
+] as const;
+
+/** Keeps a readable measure however wide the pane is. */
+const MEASURE = 'px-[max(1.25rem,calc((100%-72ch)/2))] py-4';
+
 /**
  * One note's title and body.
  *
- * The draft saves itself shortly after typing stops. Until the server has it,
- * it also lives in this browser, so neither a failed save, a conflict, nor
- * leaving the note loses it. When someone else changed the text meanwhile the
- * autosave stops and the person chooses which one stays.
+ * The draft saves itself shortly after typing stops, and once more if the note
+ * is left before that. Until the server has it, it also lives in this browser,
+ * so neither a failed save, a conflict, nor switching tabs loses it. When
+ * someone else changed the text meanwhile the autosave stops and the person
+ * chooses which one stays.
  */
 export function NoteEditor({
   detail,
   noteIndex,
+  breadcrumbs,
+  mode,
+  splitAvailable,
+  favorite,
+  focus,
+  onModeChange,
+  onToggleFocus,
+  onToggleFavorite,
+  onDirtyChange,
   onSaveDraft,
   onDelete,
   onOpenNote,
@@ -57,6 +91,16 @@ export function NoteEditor({
 }: {
   detail: NoteDetailDTO;
   noteIndex: Map<string, NoteRef>;
+  /** Where the note sits: the hub first, then its folders. */
+  breadcrumbs: { label: string; onClick: () => void }[];
+  mode: EditorMode;
+  splitAvailable: boolean;
+  favorite: boolean;
+  focus: boolean;
+  onModeChange: (mode: EditorMode) => void;
+  onToggleFocus: () => void;
+  onToggleFavorite: () => void;
+  onDirtyChange: (dirty: boolean) => void;
   onSaveDraft: (patch: { title: string; contentMd: string }, base: DraftBase) => Promise<boolean>;
   onDelete: () => void;
   onOpenNote: (id: string) => void;
@@ -70,12 +114,13 @@ export function NoteEditor({
   const [base, setBase] = useState<DraftBase>(stored?.base ?? baseOf(detail));
   const [title, setTitle] = useState(stored?.title ?? detail.note.title);
   const [contentMd, setContentMd] = useState(stored?.contentMd ?? detail.note.contentMd);
-  const [mode, setMode] = useState<'edit' | 'preview'>(
-    stored || !detail.note.contentMd ? 'edit' : 'preview',
-  );
+  // An empty note or a recovered draft opens ready to type, whatever the preference.
+  const [writing, setWriting] = useState(Boolean(stored) || !detail.note.contentMd);
   const [state, setState] = useState<SaveState>('idle');
   // The text whose save failed: it is not retried until it changes.
   const failed = useRef('');
+  const touched = useRef(false);
+  const preview = useDeferredValue(contentMd);
 
   // Put away: restore it before changing anything.
   const locked = detail.note.status === 'archived' || detail.note.status === 'discarded';
@@ -86,6 +131,20 @@ export function NoteEditor({
   const sameAsServer =
     title.trim() === detail.note.title && contentMd === detail.note.contentMd;
   const conflict = dirty && serverChanged && !sameAsServer && state !== 'saving';
+
+  const chosen: EditorMode = writing && mode === 'preview' ? 'edit' : mode;
+  const shown: EditorMode = chosen === 'split' && !splitAvailable ? 'edit' : chosen;
+
+  // A mode chosen afterwards (also from the keyboard) wins over that.
+  const openedIn = useRef(mode);
+  useEffect(() => {
+    if (mode !== openedIn.current) setWriting(false);
+  }, [mode]);
+
+  function changeMode(next: EditorMode) {
+    setWriting(false);
+    onModeChange(next);
+  }
 
   function adoptServer() {
     setBase(baseOf(detail));
@@ -105,6 +164,10 @@ export function NoteEditor({
     if (dirty) window.localStorage.setItem(key, JSON.stringify({ title, contentMd, base }));
     else window.localStorage.removeItem(key);
   }, [detail.note.id, title, contentMd, base, dirty]);
+
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
 
   async function save(from: DraftBase = base) {
     // The server trims the title; sending the trimmed value back into the
@@ -137,60 +200,112 @@ export function NoteEditor({
     if (dirty && !locked && !conflict && state !== 'saving') void save();
   };
 
+  // Leaving the note saves what the autosave had not sent yet.
+  const leave = useRef(() => {});
+  leave.current = () => {
+    if (!touched.current || !dirty || locked || conflict) return;
+    void onSaveDraft({ title: title.trim() || 'Sin título', contentMd }, base);
+  };
+  useEffect(() => () => leave.current(), []);
+
+  const keys = useRef(saveNow);
+  keys.current = saveNow;
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.code === 'KeyS') {
+        event.preventDefault();
+        keys.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-1.5">
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 sm:hidden"
+          className="size-7 sm:hidden"
           onClick={onBack}
           aria-label="Volver a la lista"
         >
           <ArrowLeft className="size-4" />
         </Button>
 
-        <span className="rounded-full border border-border px-2 py-0.5 text-[11px]">
-          {NOTE_STATUS_LABELS[detail.note.status]} · v{detail.note.version}
-        </span>
+        <nav aria-label="Ruta de la nota" className="min-w-0 flex-1 basis-40">
+          <ol className="flex min-w-0 items-center gap-0.5 text-xs text-muted-foreground">
+            {breadcrumbs.map((crumb, index) => (
+              <li key={`${index}-${crumb.label}`} className="flex shrink-0 items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={crumb.onClick}
+                  className="max-w-32 truncate rounded px-1 hover:bg-muted hover:text-foreground"
+                >
+                  {crumb.label}
+                </button>
+                <ChevronRight className="size-3" aria-hidden />
+              </li>
+            ))}
+            <li aria-current="page" className="min-w-0 truncate px-1 text-foreground">
+              {title || 'Sin título'}
+            </li>
+          </ol>
+        </nav>
+
         <span role="status" className="text-xs text-muted-foreground">
           <SaveIndicator state={state} dirty={dirty} />
         </span>
 
-        <div className="ml-auto flex flex-wrap items-center gap-1">
-          <NoteActions
-            status={detail.note.status}
-            // A decision is about the saved text, never about a draft.
-            disabled={dirty}
-            onTransition={onTransition}
-          />
-          <Button
-            variant={mode === 'edit' ? 'secondary' : 'ghost'}
-            size="icon"
-            className="size-8"
-            onClick={() => setMode('edit')}
-            aria-pressed={mode === 'edit'}
-            aria-label="Editar"
-            title="Editar"
+        <div className="ml-auto flex items-center gap-0.5">
+          <div
+            role="group"
+            aria-label="Modo del editor"
+            className="flex items-center rounded-md border border-border p-px"
           >
-            <Pencil className="size-3.5" />
+            {MODES.filter((item) => item.id !== 'split' || splitAvailable).map((item) => (
+              <Button
+                key={item.id}
+                variant={shown === item.id ? 'secondary' : 'ghost'}
+                size="icon"
+                className="size-6"
+                onClick={() => changeMode(item.id)}
+                aria-pressed={shown === item.id}
+                aria-label={item.label}
+                title={item.label}
+              >
+                <item.icon className="size-3.5" />
+              </Button>
+            ))}
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            onClick={onToggleFavorite}
+            aria-pressed={favorite}
+            aria-label="Favorita"
+            title={favorite ? 'Quitar de favoritas' : 'Añadir a favoritas'}
+          >
+            <Star className={cn('size-3.5', favorite && 'fill-current text-accent')} />
           </Button>
           <Button
-            variant={mode === 'preview' ? 'secondary' : 'ghost'}
+            variant="ghost"
             size="icon"
-            className="size-8"
-            onClick={() => setMode('preview')}
-            aria-pressed={mode === 'preview'}
-            aria-label="Vista previa"
-            title="Vista previa"
+            className="hidden size-7 sm:inline-flex"
+            onClick={onToggleFocus}
+            aria-pressed={focus}
+            aria-label="Modo concentración"
+            title="Modo concentración (Ctrl/⌘ .)"
           >
-            <Eye className="size-3.5" />
+            {focus ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
           </Button>
-          {onShowDetails && (
+          {onShowDetails && !focus && (
             <Button
               variant="ghost"
               size="icon"
-              className="size-8"
+              className="size-7"
               onClick={onShowDetails}
               aria-label="Detalles de la nota"
               title="Detalles"
@@ -207,14 +322,32 @@ export function NoteEditor({
             <Button
               variant="ghost"
               size="icon"
-              className="size-8 text-muted-foreground hover:text-destructive"
+              className="size-7 text-muted-foreground hover:text-destructive"
               aria-label={`Eliminar la nota ${detail.note.title}`}
+              title="Eliminar"
             >
-              <Trash2 className="size-4" />
+              <Trash2 className="size-3.5" />
             </Button>
           </ConfirmButton>
         </div>
       </header>
+
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-1">
+        <span className="rounded-full border border-border px-2 py-0.5 text-[11px]">
+          {NOTE_STATUS_LABELS[detail.note.status]} · v{detail.note.version}
+        </span>
+        {locked && (
+          <span className="text-[11px] text-muted-foreground">Restáurala para editarla.</span>
+        )}
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          <NoteActions
+            status={detail.note.status}
+            // A decision is about the saved text, never about a draft.
+            disabled={dirty}
+            onTransition={onTransition}
+          />
+        </div>
+      </div>
 
       {conflict && (
         <div role="alert" className="space-y-1.5 border-b border-destructive/50 bg-destructive/10 px-3 py-2 text-xs">
@@ -260,37 +393,49 @@ export function NoteEditor({
         </p>
       )}
 
-      <div className="border-b border-border px-3 py-2">
-        <Input
+      <div className={cn(MEASURE, 'pb-0')}>
+        <input
           value={title}
-          onChange={(event) => setTitle(event.target.value)}
+          onChange={(event) => {
+            touched.current = true;
+            setTitle(event.target.value);
+          }}
           onBlur={saveNow}
           aria-label="Título de la nota"
           readOnly={locked}
           placeholder="Título de la nota"
-          className="h-9 min-w-0 border-0 px-1 text-base font-semibold shadow-none focus-visible:ring-0 dark:bg-transparent"
+          className="w-full min-w-0 rounded-sm bg-transparent text-2xl font-semibold tracking-tight"
         />
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {mode === 'edit' ? (
+      <div className={cn('grid min-h-0 flex-1', shown === 'split' && 'grid-cols-2 divide-x divide-border')}>
+        {shown !== 'preview' && (
           <Textarea
             value={contentMd}
             readOnly={locked}
-            onChange={(event) => setContentMd(event.target.value)}
+            onChange={(event) => {
+              touched.current = true;
+              setContentMd(event.target.value);
+            }}
             onBlur={saveNow}
             spellCheck
-            placeholder={'# Título\n\nEscribe en Markdown. Usa [[Otra nota]] para enlazar.'}
-            className="min-h-full resize-none rounded-none border-0 px-4 py-3 font-mono text-[13px] leading-relaxed shadow-none focus-visible:ring-0 dark:bg-transparent"
+            aria-label="Contenido en Markdown"
+            placeholder={'Escribe en Markdown. Usa [[Otra nota]] para enlazar.'}
+            className={cn(
+              MEASURE,
+              'h-full min-h-0 w-full resize-none rounded-none border-0 font-mono text-[13.5px] leading-7 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent',
+            )}
           />
-        ) : (
-          <div className="px-4 py-3">
+        )}
+        {shown !== 'edit' && (
+          <div className={cn('min-h-0 overflow-y-auto', MEASURE)}>
             <MarkdownView
-              source={contentMd}
+              source={shown === 'split' ? preview : contentMd}
               title={title}
               noteIndex={noteIndex}
               onOpenNote={onOpenNote}
               onCreateNote={onCreateNote}
+              className="text-[15px] leading-7"
             />
           </div>
         )}
@@ -322,7 +467,7 @@ function SaveIndicator({ state, dirty }: { state: SaveState; dirty: boolean }) {
 
   if (state === 'saved') {
     return (
-      <span className="inline-flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-1.5 animate-in fade-in-0">
         <Check className="size-3.5" />
         Guardado
       </span>

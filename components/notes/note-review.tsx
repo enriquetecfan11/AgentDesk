@@ -1,10 +1,18 @@
 'use client';
 
-import { History } from 'lucide-react';
-import { useState } from 'react';
-import { toast } from 'sonner';
+import { Archive } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
-import { ConfirmButton } from '@/components/notes/confirm-button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -14,6 +22,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api-client';
 import { formatTimestamp } from '@/lib/dates';
@@ -40,6 +54,7 @@ export function NoteActions({
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [comment, setComment] = useState('');
+  const [confirming, setConfirming] = useState<NoteAction | null>(null);
 
   async function run(action: NoteAction, text = '') {
     setBusy(true);
@@ -48,42 +63,70 @@ export function NoteActions({
     return ok;
   }
 
+  const actions = actionsFor(status);
+  const away = actions.filter((action) => action === 'archive' || action === 'discard');
+
   return (
     <>
-      {actionsFor(status).map((action) => {
-        const button = (
+      {actions
+        .filter((action) => !away.includes(action))
+        .map((action) => (
           <Button
             key={action}
             size="sm"
             variant={action === 'approve' ? 'default' : 'outline'}
             className="h-7 px-2 text-[11px]"
             disabled={busy || disabled}
-            onClick={
-              action === 'archive' || action === 'discard'
-                ? undefined
-                : action === 'request_changes'
-                  ? () => setAsking(true)
-                  : () => void run(action)
+            onClick={() =>
+              action === 'request_changes' ? setAsking(true) : void run(action)
             }
           >
             {NOTE_ACTION_LABELS[action]}
           </Button>
-        );
+        ))}
 
-        if (action !== 'archive' && action !== 'discard') return button;
+      {away.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7 text-muted-foreground"
+              disabled={busy || disabled}
+              aria-label="Archivar o descartar"
+              title="Archivar o descartar"
+            >
+              <Archive className="size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {away.map((action) => (
+              <DropdownMenuItem key={action} onSelect={() => setConfirming(action)}>
+                {NOTE_ACTION_LABELS[action]}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
 
-        return (
-          <ConfirmButton
-            key={action}
-            title={action === 'archive' ? '¿Archivar la nota?' : '¿Descartar la nota?'}
-            description="Dejará de poder editarse hasta que la restaures."
-            action={NOTE_ACTION_LABELS[action]}
-            onConfirm={() => void run(action)}
-          >
-            {button}
-          </ConfirmButton>
-        );
-      })}
+      <AlertDialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirming === 'archive' ? '¿Archivar la nota?' : '¿Descartar la nota?'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Dejará de poder editarse hasta que la restaures.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => confirming && void run(confirming)}>
+              {confirming && NOTE_ACTION_LABELS[confirming]}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent className="max-w-md">
@@ -173,55 +216,55 @@ export function NoteComments({
   );
 }
 
-export function VersionHistory({ noteId }: { noteId: string }) {
-  const [open, setOpen] = useState(false);
+/** Every version of the note, newest first, loaded when the tab is shown. */
+export function VersionHistory({ noteId, revision }: { noteId: string; revision: number }) {
   const [versions, setVersions] = useState<NoteVersionDTO[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  async function load() {
-    setOpen(true);
-    setVersions(null);
-    try {
-      const data = await api.get<{ versions: NoteVersionDTO[] }>(`/api/notes/${noteId}/versions`);
-      setVersions(data.versions);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se pudo cargar el historial');
-      setOpen(false);
-    }
+  useEffect(() => {
+    let cancelled = false;
+    setFailed(false);
+    api
+      .get<{ versions: NoteVersionDTO[] }>(`/api/notes/${noteId}/versions`)
+      .then((data) => !cancelled && setVersions(data.versions))
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [noteId, revision, attempt]);
+
+  if (failed) {
+    return (
+      <p role="alert" className="text-xs text-destructive">
+        No se pudo cargar el historial.{' '}
+        <button type="button" className="underline" onClick={() => setAttempt(attempt + 1)}>
+          Reintentar
+        </button>
+      </p>
+    );
   }
+  if (versions === null) return <p className="text-xs text-muted-foreground">Cargando…</p>;
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <Button size="sm" variant="outline" className="h-7 gap-1 px-2 text-[11px]" onClick={() => void load()}>
-        <History className="size-3.5" />
-        Historial
-      </Button>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Historial de versiones</DialogTitle>
-          <DialogDescription>De la más reciente a la más antigua.</DialogDescription>
-        </DialogHeader>
-        {versions === null ? (
-          <p className="text-xs text-muted-foreground">Cargando…</p>
-        ) : (
-          <ul className="max-h-[60vh] space-y-2 overflow-y-auto">
-            {versions.map((version) => (
-              <li key={version.version}>
-                <details>
-                  <summary className="cursor-pointer text-xs">
-                    v{version.version} · {version.authorName} · {formatTimestamp(version.createdAt)} ·{' '}
-                    {version.reason}
-                    {version.category && ` · ${version.category}`}
-                  </summary>
-                  <p className="mt-1 text-xs font-medium">{version.title}</p>
-                  <pre className="mt-1 whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-2 text-[11px]">
-                    {version.contentMd}
-                  </pre>
-                </details>
-              </li>
-            ))}
-          </ul>
-        )}
-      </DialogContent>
-    </Dialog>
+    <ul className="space-y-1">
+      {versions.map((version) => (
+        <li key={version.version} className="rounded-md border border-border px-2 py-1.5">
+          <details>
+            <summary className="cursor-pointer text-xs">
+              <span className="font-medium">v{version.version}</span> · {version.reason}
+              <span className="block text-[11px] text-muted-foreground">
+                {version.authorName} · {formatTimestamp(version.createdAt)}
+                {version.category && ` · ${version.category}`}
+              </span>
+            </summary>
+            <p className="mt-2 text-xs font-medium">{version.title}</p>
+            <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2 text-[11px]">
+              {version.contentMd}
+            </pre>
+          </details>
+        </li>
+      ))}
+    </ul>
   );
 }

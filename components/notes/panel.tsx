@@ -1,10 +1,12 @@
 'use client';
 
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import { useStored } from '@/hooks/use-stored';
 import { cn } from '@/lib/utils';
 
 /** True on screens wide enough for side panels. The server assumes it is. */
@@ -20,21 +22,11 @@ export function useWideScreen(): boolean {
   );
 }
 
-function useStored<T>(key: string, initial: T): [T, (value: T) => void] {
-  const [value, setValue] = useState(initial);
+const TOGGLE_EVENT = 'agentdesk:panel-toggle';
 
-  useEffect(() => {
-    const raw = window.localStorage.getItem(key);
-    if (raw !== null) setValue(JSON.parse(raw) as T);
-  }, [key]);
-
-  return [
-    value,
-    (next: T) => {
-      setValue(next);
-      window.localStorage.setItem(key, JSON.stringify(next));
-    },
-  ];
+/** Folds or unfolds a panel (or opens its sheet) from a keyboard shortcut. */
+export function togglePanel(id: string) {
+  window.dispatchEvent(new CustomEvent(TOGGLE_EVENT, { detail: id }));
 }
 
 /**
@@ -48,6 +40,7 @@ export function Panel({
   initialWidth,
   min = 200,
   max = 480,
+  foldBelow = 0,
   open,
   onOpenChange,
   className,
@@ -59,6 +52,8 @@ export function Panel({
   initialWidth: number;
   min?: number;
   max?: number;
+  /** Without a remembered choice, starts folded on screens narrower than this. */
+  foldBelow?: number;
   /** Only for narrow screens. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -67,8 +62,20 @@ export function Panel({
 }) {
   const wide = useWideScreen();
   const [width, setWidth] = useStored(`agentdesk:panel:${id}:width`, initialWidth);
-  const [folded, setFolded] = useStored(`agentdesk:panel:${id}:folded`, false);
+  const [choice, setFolded] = useStored<boolean | null>(`agentdesk:panel:${id}:folded`, null);
+  const small = useMediaQuery(`(max-width: ${foldBelow - 1}px)`);
+  const folded = choice ?? small;
   const clamp = (value: number) => Math.min(max, Math.max(min, value));
+
+  useEffect(() => {
+    const toggle = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== id) return;
+      if (wide) setFolded(!folded);
+      else onOpenChange(!open);
+    };
+    window.addEventListener(TOGGLE_EVENT, toggle);
+    return () => window.removeEventListener(TOGGLE_EVENT, toggle);
+  }, [id, wide, folded, open, onOpenChange, setFolded]);
 
   if (!wide) {
     return (

@@ -1,36 +1,38 @@
 'use client';
 
-import {
-  Bot,
-  Download,
-  FilePlus2,
-  Filter,
-  Loader2,
-  MoreHorizontal,
-  Search,
-  Upload,
-} from 'lucide-react';
+import { FilePlus2, FolderTree, Loader2, Search, Upload, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { NoteDetails, type MetadataPatch } from '@/components/notes/note-details';
-import { draftKey, NoteEditor, type DraftBase } from '@/components/notes/note-editor';
-import { filterParams, NoteFilters, type Filters } from '@/components/notes/note-filters';
+import {
+  draftKey,
+  NoteEditor,
+  readDraft,
+  type DraftBase,
+  type EditorMode,
+} from '@/components/notes/note-editor';
+import { NewNoteMenu, NoteExplorer } from '@/components/notes/note-explorer';
+import { FilterMenu, filterParams, type Filters } from '@/components/notes/note-filters';
 import { NoteImportDialog, type ImportSummary } from '@/components/notes/note-import-dialog';
+import { NoteList, SortMenu } from '@/components/notes/note-list';
 import { OrganizationDialog } from '@/components/notes/organization-dialog';
-import { Panel, useWideScreen } from '@/components/notes/panel';
+import { Panel, togglePanel, useWideScreen } from '@/components/notes/panel';
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import { useStored } from '@/hooks/use-stored';
 import { api, type ApiError } from '@/lib/api-client';
-import { formatTimestamp } from '@/lib/dates';
-import { NOTE_STATUS_LABELS, type NoteAction } from '@/lib/notes/lifecycle';
+import type { NoteAction } from '@/lib/notes/lifecycle';
 import { normalizeTitle } from '@/lib/notes/wikilinks';
 import type {
   AgentDTO,
@@ -39,18 +41,18 @@ import type {
   NoteDetailDTO,
   NoteListItemDTO,
   NoteOrganizationDTO,
+  NoteOverviewDTO,
   NoteRef,
   ProjectDTO,
 } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 type ListPage = { notes: NoteListItemDTO[]; total: number; nextOffset: number | null };
-type Overview = { counts: Record<string, number>; titles: NoteRef[] };
-
 const PAGE = 100;
+const MAX_TABS = 12;
 
 /**
- * The knowledge hub: filters, list, note and its details.
+ * The knowledge hub: explorer, list, tabbed editor and properties.
  *
  * Lists and counts are always asked to the server, so filtering and search see
  * the whole vault. Writes to a note run one at a time on the revision last
@@ -66,7 +68,7 @@ export function NotesWorkspace({
   initialNoteId,
 }: {
   initialPage: ListPage;
-  initialOverview: Overview;
+  initialOverview: NoteOverviewDTO;
   initialOrganization: NoteOrganizationDTO;
   projects: ProjectDTO[];
   agents: AgentDTO[];
@@ -91,6 +93,17 @@ export function NotesWorkspace({
   const [organizing, setOrganizing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [sort, setSort] = useStored('agentdesk:notes:sort', '');
+  const [mode, setMode] = useStored<EditorMode>('agentdesk:notes:mode', 'preview');
+  const [tabs, setTabs, tabsLoaded] = useStored<string[]>('agentdesk:notes:tabs', []);
+  const [active, setActive, activeLoaded] = useStored<string | null>('agentdesk:notes:active', null);
+  const splitAvailable = useMediaQuery('(min-width: 768px)');
+  // Deleted here: a late autosave of theirs is dropped.
+  const deleted = useRef(new Set<string>());
   const [exporting, setExporting] = useState(false);
   const [pane, setPane] = useState<'list' | 'editor'>(initialNoteId ? 'editor' : 'list');
   // The last state received of each note: what writes are based on.
@@ -98,7 +111,8 @@ export function NotesWorkspace({
   // Writes run one at a time, so the editor never conflicts with itself.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const listRequest = useRef(0);
-  const params = filterParams(filters, query).toString();
+  // "Updated" only differs from the default while searching.
+  const params = filterParams(filters, query, !query.trim() && sort === 'updated' ? '' : sort).toString();
 
   const loadList = useCallback(
     async (offset = 0) => {
@@ -133,7 +147,7 @@ export function NotesWorkspace({
 
   const loadOverview = useCallback(async () => {
     try {
-      setOverview(await api.get<Overview>('/api/notes/overview'));
+      setOverview(await api.get<NoteOverviewDTO>('/api/notes/overview'));
     } catch {
       // The counters stay as they were; the list reports its own failures.
     }
@@ -160,8 +174,9 @@ export function NotesWorkspace({
     let cancelled = false;
     setLoading(true);
 
-    api
-      .get<NoteDetailDTO>(`/api/notes/${selectedId}`)
+    // After the writes still queued, so a note just left comes back saved.
+    queue.current
+      .then(() => api.get<NoteDetailDTO>(`/api/notes/${selectedId}`))
       .then((data) => {
         if (cancelled) return;
         known.current.set(data.note.id, data.note);
@@ -183,6 +198,7 @@ export function NotesWorkspace({
 
   const open = useCallback((id: string) => {
     setSelectedId(id);
+    setDirty(false);
     setPane('editor');
   }, []);
 
@@ -211,14 +227,16 @@ export function NotesWorkspace({
     toast.error(error instanceof Error ? error.message : 'No se pudo guardar la nota');
 
   /** A change that is not the text: state, metadata, access. */
-  const write = useCallback(
-    async (request: (id: string, expectedRevision: number) => Promise<NoteDetailDTO>) => {
-      if (!selectedId) return false;
-      const id = selectedId;
-
-      return enqueue(async () => {
+  const writeNote = useCallback(
+    (
+      id: string,
+      request: (id: string, expectedRevision: number) => Promise<NoteDetailDTO>,
+      /** Revision seen in the list, for a note that was never opened. */
+      seen = 0,
+    ) =>
+      enqueue(async () => {
         try {
-          apply(await request(id, known.current.get(id)?.revision ?? 0));
+          apply(await request(id, Math.max(known.current.get(id)?.revision ?? 0, seen)));
           void refresh();
           return true;
         } catch (error) {
@@ -232,14 +250,20 @@ export function NotesWorkspace({
           }
           return false;
         }
-      });
-    },
-    [selectedId, enqueue, apply, refresh],
+      }),
+    [enqueue, apply, refresh],
+  );
+
+  const write = useCallback(
+    async (request: (id: string, expectedRevision: number) => Promise<NoteDetailDTO>) =>
+      selectedId ? writeNote(selectedId, request) : false,
+    [selectedId, writeNote],
   );
 
   const saveDraft = useCallback(
     (id: string, patch: { title: string; contentMd: string }, base: DraftBase) =>
       enqueue(async () => {
+        if (deleted.current.has(id)) return false;
         const current = known.current.get(id);
         // Changes to anything but the text do not conflict with a draft.
         const expected =
@@ -249,6 +273,11 @@ export function NotesWorkspace({
         const send = (expectedRevision: number) =>
           api.patch<NoteDetailDTO>(`/api/notes/${id}`, { ...patch, expectedRevision });
         const saved = (next: NoteDetailDTO) => {
+          // The editor may be gone: drop the browser copy of what is now saved.
+          const draft = readDraft(id);
+          if (draft && draft.contentMd === patch.contentMd && draft.title.trim() === patch.title) {
+            window.localStorage.removeItem(draftKey(id));
+          }
           apply(next);
           void refresh();
           return true;
@@ -362,25 +391,169 @@ export function NotesWorkspace({
     [overview.titles, filters.folderId, filters.category, open, refresh],
   );
 
-  const deleteSelected = useCallback(async () => {
-    if (!detail) return;
-    const id = detail.note.id;
+  const closeTab = useCallback(
+    (id: string) => {
+      const index = tabs.indexOf(id);
+      const rest = tabs.filter((tab) => tab !== id);
+      setTabs(rest);
+      if (id !== selectedId) return;
 
-    try {
-      await enqueue(() =>
-        api.del(`/api/notes/${id}?expectedRevision=${known.current.get(id)?.revision ?? 0}`),
-      );
-      window.localStorage.removeItem(draftKey(id));
-      toast.success('Nota eliminada');
-      setSelectedId(page.notes.find((note) => note.id !== id)?.id ?? null);
-      setDetail(null);
-      setPane('list');
+      const next = rest[Math.min(Math.max(index, 0), rest.length - 1)] ?? null;
+      setSelectedId(next);
+      setDirty(false);
+      if (!next) setDetail(null);
+    },
+    [tabs, selectedId, setTabs],
+  );
+
+  const deleteNote = useCallback(
+    async (id: string, seen = 0) => {
+      try {
+        await enqueue(async () => {
+          const revision = Math.max(known.current.get(id)?.revision ?? 0, seen);
+          await api.del(`/api/notes/${id}?expectedRevision=${revision}`);
+          deleted.current.add(id);
+        });
+        window.localStorage.removeItem(draftKey(id));
+        toast.success('Nota eliminada');
+        closeTab(id);
+        if (id === selectedId) setPane('list');
+        void refresh();
+      } catch (error) {
+        reportFailure(error);
+        setAttempt((count) => count + 1);
+      }
+    },
+    [selectedId, enqueue, closeTab, refresh],
+  );
+
+  const toggleFavorite = useCallback(
+    async (id: string) => {
+      const was = overview.favorites.includes(id);
+      setOverview((current) => ({
+        ...current,
+        favorites: was
+          ? current.favorites.filter((favorite) => favorite !== id)
+          : [...current.favorites, id],
+      }));
+      try {
+        if (was) await api.del(`/api/notes/${id}/favorite`);
+        else await api.put(`/api/notes/${id}/favorite`, {});
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'No se pudo cambiar la favorita');
+      }
       void refresh();
-    } catch (error) {
-      reportFailure(error);
-      setAttempt((count) => count + 1);
+    },
+    [overview.favorites, refresh],
+  );
+
+  const transitionFromList = useCallback(
+    (item: NoteListItemDTO, action: NoteAction) => {
+      // A decision is about the saved text, never about a draft.
+      if (readDraft(item.id)) {
+        toast.error('La nota tiene cambios sin guardar. Ábrela primero.');
+        return;
+      }
+      void writeNote(
+        item.id,
+        (id, expectedRevision) =>
+          api.post<NoteDetailDTO>(`/api/notes/${id}/transitions`, {
+            action,
+            comment: null,
+            expectedRevision,
+          }),
+        item.revision,
+      );
+    },
+    [writeNote],
+  );
+
+  // Reopen the note that was on screen last time, unless the address names one.
+  useEffect(() => {
+    if (ready || !tabsLoaded || !activeLoaded) return;
+    if (!initialNoteId && active && overview.titles.some((note) => note.id === active)) {
+      setSelectedId(active);
     }
-  }, [detail, page.notes, enqueue, refresh]);
+    setReady(true);
+    // Runs once, when the stored values arrive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabsLoaded, activeLoaded]);
+
+  // The note on screen always has a tab, and the address names it.
+  useEffect(() => {
+    if (!ready) return;
+    setActive(selectedId);
+    window.history.replaceState(null, '', selectedId ? `/notes?note=${selectedId}` : '/notes');
+    if (!selectedId) return;
+    setTabs((current) =>
+      current.includes(selectedId) ? current : [...current, selectedId].slice(-MAX_TABS),
+    );
+  }, [ready, selectedId, setActive, setTabs]);
+
+  const openTabs = tabs.filter(
+    (id) => id === selectedId || overview.titles.some((note) => note.id === id),
+  );
+
+  const shortcuts = useRef<(event: KeyboardEvent) => void>(() => {});
+  shortcuts.current = (event) => {
+    if (event.defaultPrevented) return;
+    if (event.key === 'Escape' && focus) {
+      // Escape belongs to whatever dialog or menu is open first.
+      if (!document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"]')) {
+        setFocus(false);
+      }
+      return;
+    }
+
+    const handled = () => event.preventDefault();
+    // On a Mac, Ctrl keeps its text-editing meaning inside fields.
+    const command = /Mac|iP(hone|ad)/.test(navigator.platform) ? event.metaKey : event.ctrlKey;
+
+    // Ctrl+Alt: combinations that type nothing on Spanish keyboards.
+    if (event.ctrlKey && event.altKey) {
+      if (event.code === 'KeyN') {
+        handled();
+        void createNote();
+      } else if (event.code === 'KeyW' && selectedId) {
+        handled();
+        closeTab(selectedId);
+      } else if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+        const index = openTabs.indexOf(selectedId ?? '');
+        const step = event.code === 'ArrowRight' ? 1 : -1;
+        const next = openTabs[(index + step + openTabs.length) % openTabs.length];
+        if (next) {
+          handled();
+          open(next);
+        }
+      } else if (event.code === 'KeyB') {
+        handled();
+        togglePanel('note-explorer');
+      } else if (event.code === 'KeyI') {
+        handled();
+        togglePanel('note-details');
+      }
+      return;
+    }
+
+    if (!command || event.altKey) return;
+    if (event.code === 'KeyO' && !event.shiftKey) {
+      handled();
+      setSwitching(true);
+    } else if (event.code === 'Period') {
+      handled();
+      setFocus((current) => !current);
+    } else if (event.code === 'KeyE') {
+      handled();
+      if (event.shiftKey) setMode('split');
+      else setMode(mode === 'preview' ? 'edit' : 'preview');
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => shortcuts.current(event);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   async function exportVault() {
     setExporting(true);
@@ -414,50 +587,89 @@ export function NotesWorkspace({
     setAttempt((count) => count + 1);
   }
 
-  const filtering = params.length > 0;
+  const filtering = Boolean(query.trim()) || Object.values(filters).some(Boolean);
   const empty = Object.values(overview.counts).every((count) => count === 0);
   const folderNames = new Map(organization.folders.map((folder) => [folder.id, folder.path]));
+  const favorites = new Set(overview.favorites);
+  const titleById = new Map(overview.titles.map((note) => [note.id, note.title]));
   // The one on screen may still be the previous selection.
   const shown = detail && detail.note.id === selectedId ? detail : null;
+
+  function select(next: Filters) {
+    setFilters(next);
+    setFiltersOpen(false);
+    setPane('list');
+  }
+
+  function crumbs(folderId: string | null) {
+    const chain: { label: string; onClick: () => void }[] = [];
+    let folder = organization.folders.find((candidate) => candidate.id === folderId);
+    while (folder && chain.length < 8) {
+      const { id, name, parentId } = folder;
+      chain.unshift({ label: name, onClick: () => select({ folderId: id }) });
+      folder = organization.folders.find((candidate) => candidate.id === parentId);
+    }
+    return [{ label: 'Notas', onClick: () => select({}) }, ...chain];
+  }
+
+  const emptyMessage =
+    filters.view === 'review'
+      ? 'No hay nada esperando revisión.'
+      : filters.collection === 'favorite' && !query
+        ? 'Todavía no tienes favoritas. Márcalas con la estrella.'
+        : filters.collection === 'recent' && !query
+          ? 'Nada modificado en los últimos 7 días.'
+          : filtering
+            ? 'Ninguna nota coincide. Cambia o limpia los filtros.'
+            : 'Todavía no hay notas.';
 
   return (
     <div className="flex h-full">
       <Panel
-        id="note-filters"
-        label="filtros"
+        id="note-explorer"
+        label="explorador"
         side="left"
-        initialWidth={208}
-        min={170}
+        initialWidth={220}
+        min={180}
         max={340}
+        foldBelow={1280}
         open={filtersOpen}
         onOpenChange={setFiltersOpen}
       >
-        <NoteFilters
+        <NoteExplorer
           filters={filters}
-          counts={overview.counts}
+          overview={overview}
           organization={organization}
-          agents={agents}
-          groups={groups}
-          onChange={setFilters}
+          exporting={exporting}
+          onSelect={select}
+          onCreate={(template) => {
+            setFiltersOpen(false);
+            void createNote(undefined, template);
+          }}
           onOrganize={() => {
             setFiltersOpen(false);
             setOrganizing(true);
           }}
+          onImport={() => {
+            setFiltersOpen(false);
+            setImportOpen(true);
+          }}
+          onExport={() => void exportVault()}
         />
       </Panel>
 
       <ListColumn hidden={pane === 'editor'}>
-        <div className="flex items-center gap-1.5 border-b border-border px-2 py-2">
+        <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5">
           {!wide && (
             <Button
               variant="ghost"
               size="icon"
-              className="size-9 shrink-0"
+              className="size-8 shrink-0"
               onClick={() => setFiltersOpen(true)}
-              aria-label="Filtros"
-              title="Filtros"
+              aria-label="Explorador"
+              title="Explorador"
             >
-              <Filter className="size-4" />
+              <FolderTree className="size-4" />
             </Button>
           )}
           <div className="relative min-w-0 flex-1">
@@ -465,69 +677,40 @@ export function NotesWorkspace({
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar notas…"
+              placeholder="Buscar en título y contenido…"
               aria-label="Buscar notas"
-              className="h-9 pl-7 text-xs"
+              className="h-8 pl-7 text-xs"
             />
           </div>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="icon" className="size-9 shrink-0" aria-label="Nueva nota" title="Nueva nota">
-                <FilePlus2 className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-80 w-52 overflow-y-auto">
-              <DropdownMenuItem onSelect={() => void createNote()}>Nota en blanco</DropdownMenuItem>
-              {organization.templates.map((template) => (
-                <DropdownMenuItem
-                  key={template.id}
-                  onSelect={() => void createNote(undefined, template.id)}
-                >
-                  Plantilla: {template.name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-9 shrink-0 text-muted-foreground"
-                aria-label="Más acciones del vault"
-                title="Más acciones"
-              >
-                <MoreHorizontal className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuItem onSelect={() => setImportOpen(true)}>
-                <Upload className="mr-2 size-4" />
-                Importar vault
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={exporting}
-                onSelect={() => void exportVault()}
-              >
-                {exporting ? (
-                  <Loader2 className="mr-2 size-4 animate-spin" />
-                ) : (
-                  <Download className="mr-2 size-4" />
-                )}
-                Exportar vault
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <NewNoteMenu
+            organization={organization}
+            onCreate={(template) => void createNote(undefined, template)}
+          >
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 shrink-0"
+              aria-label="Nueva nota"
+              title="Nueva nota (Ctrl Alt N)"
+            >
+              <FilePlus2 className="size-4" />
+            </Button>
+          </NewNoteMenu>
         </div>
 
-        <div
-          role="status"
-          className="flex items-center justify-between border-b border-border px-3 py-1 text-[11px] text-muted-foreground"
-        >
-          <span>{page.total === 1 ? '1 nota' : `${page.total} notas`}</span>
-          {listState === 'loading' && <Loader2 className="size-3 animate-spin" aria-label="Cargando" />}
+        <div className="flex items-center gap-1 border-b border-border px-1 pb-1">
+          <FilterMenu
+            filters={filters}
+            organization={organization}
+            agents={agents}
+            groups={groups}
+            onChange={setFilters}
+          />
+          <SortMenu sort={sort} searching={Boolean(query.trim())} onChange={setSort} />
+          <span role="status" className="ml-auto flex items-center gap-1 pr-2 text-[11px] text-muted-foreground">
+            {listState === 'loading' && <Loader2 className="size-3 animate-spin" aria-label="Cargando" />}
+            {page.total === 1 ? '1 nota' : `${page.total} notas`}
+          </span>
         </div>
 
         {listState === 'error' && (
@@ -540,60 +723,19 @@ export function NotesWorkspace({
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          {page.notes.length === 0 ? (
-            <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-              {listState === 'loading'
-                ? 'Cargando…'
-                : filtering
-                  ? filters.view === 'review'
-                    ? 'No hay nada esperando revisión.'
-                    : 'Ninguna nota coincide. Cambia o limpia los filtros.'
-                  : 'Todavía no hay notas.'}
-            </p>
-          ) : (
-            <ul>
-              {page.notes.map((note) => (
-                <li key={note.id}>
-                  <button
-                    type="button"
-                    onClick={() => open(note.id)}
-                    aria-current={note.id === selectedId}
-                    className={cn(
-                      'flex w-full flex-col gap-0.5 border-b border-border/60 px-3 py-2 text-left',
-                      'hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                      note.id === selectedId &&
-                        'bg-muted/60 shadow-[inset_2px_0_0_hsl(var(--primary))]',
-                    )}
-                  >
-                    <span className="truncate text-sm font-medium">{note.title}</span>
-                    {note.excerpt && (
-                      <span className="truncate text-xs text-muted-foreground">{note.excerpt}</span>
-                    )}
-                    <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                      <span className="inline-flex min-w-0 items-center gap-0.5">
-                        {note.authorType === 'agent' && <Bot className="size-3 shrink-0" aria-hidden />}
-                        <span className="truncate">{note.authorName}</span>
-                      </span>
-                      <span className="shrink-0">{NOTE_STATUS_LABELS[note.status]}</span>
-                      <span className="shrink-0">v{note.version}</span>
-                      <span className="shrink-0">{formatTimestamp(note.updatedAt)}</span>
-                    </span>
-                    {(note.category || note.folderId || note.tags.length > 0) && (
-                      <span className="truncate text-[11px] text-muted-foreground">
-                        {[
-                          note.folderId && folderNames.get(note.folderId),
-                          note.category?.name,
-                          ...note.tags.map((tag) => `#${tag}`),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <NoteList
+            notes={page.notes}
+            loading={listState === 'loading'}
+            emptyMessage={emptyMessage}
+            selectedId={selectedId}
+            favorites={favorites}
+            sync={overview.sync}
+            folderNames={folderNames}
+            onOpen={open}
+            onToggleFavorite={(id) => void toggleFavorite(id)}
+            onTransition={transitionFromList}
+            onDelete={(note) => void deleteNote(note.id, note.revision)}
+          />
           {page.nextOffset !== null && (
             <Button
               variant="ghost"
@@ -609,16 +751,74 @@ export function NotesWorkspace({
       </ListColumn>
 
       <section
-        className={cn('min-w-0 flex-1', pane === 'list' && 'hidden sm:block')}
+        className={cn(
+          'flex min-w-0 flex-1 flex-col',
+          pane === 'list' && !focus && 'hidden sm:flex',
+          focus && 'fixed inset-0 z-40 bg-background animate-in fade-in-0',
+        )}
         aria-label="Nota"
       >
+        {!focus && openTabs.length > 0 && (
+          <nav aria-label="Notas abiertas" className="shrink-0 border-b border-border bg-muted/30">
+            <ul className="flex overflow-x-auto">
+              {openTabs.map((id) => {
+                const title =
+                  titleById.get(id) ?? (detail?.note.id === id ? detail.note.title : 'Nota');
+                const current = id === selectedId;
+
+                return (
+                  <li
+                    key={id}
+                    className={cn(
+                      'group flex min-w-0 max-w-48 shrink-0 items-center gap-1 border-r border-border pr-1 transition-colors',
+                      current
+                        ? 'bg-background shadow-[inset_0_-2px_0_hsl(var(--accent))]'
+                        : 'text-muted-foreground hover:bg-muted/60',
+                    )}
+                  >
+                    <button
+                      type="button"
+                      aria-current={current ? 'page' : undefined}
+                      onClick={() => open(id)}
+                      onAuxClick={(event) => event.button === 1 && closeTab(id)}
+                      className="min-w-0 truncate py-1.5 pl-3 text-xs"
+                    >
+                      {title}
+                    </button>
+                    {current && dirty && (
+                      <span className="size-1.5 shrink-0 rounded-full bg-accent" title="Sin guardar" />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => closeTab(id)}
+                      aria-label={`Cerrar ${title}`}
+                      className="grid size-5 shrink-0 place-items-center rounded hover:bg-muted focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        )}
+
         {shown ? (
           <NoteEditor
             key={shown.note.id}
             detail={shown}
             noteIndex={noteIndex}
+            breadcrumbs={crumbs(shown.note.folderId)}
+            mode={mode}
+            splitAvailable={splitAvailable}
+            favorite={favorites.has(shown.note.id)}
+            focus={focus}
+            onModeChange={setMode}
+            onToggleFocus={() => setFocus((current) => !current)}
+            onToggleFavorite={() => void toggleFavorite(shown.note.id)}
+            onDirtyChange={setDirty}
             onSaveDraft={(patch, base) => saveDraft(shown.note.id, patch, base)}
-            onDelete={() => void deleteSelected()}
+            onDelete={() => void deleteNote(shown.note.id)}
             onOpenNote={open}
             onCreateNote={(title) => void createNote(title)}
             onBack={() => setPane('list')}
@@ -626,14 +826,14 @@ export function NotesWorkspace({
             onShowDetails={wide ? undefined : () => setDetailsOpen(true)}
           />
         ) : loading ? (
-          <div className="space-y-3 p-4" aria-label="Cargando nota">
+          <div className="space-y-3 p-6" aria-label="Cargando nota">
             <Skeleton className="h-7 w-1/2" />
             <Skeleton className="h-4 w-3/4" />
             <Skeleton className="h-4 w-2/3" />
             <Skeleton className="h-4 w-5/6" />
           </div>
         ) : loadError ? (
-          <div role="alert" className="grid h-full place-items-center px-6 text-center">
+          <div role="alert" className="grid flex-1 place-items-center px-6 text-center">
             <div className="space-y-2">
               <p className="text-sm text-destructive">{loadError}</p>
               <Button size="sm" variant="outline" onClick={() => setAttempt((count) => count + 1)}>
@@ -650,14 +850,15 @@ export function NotesWorkspace({
         )}
       </section>
 
-      {shown && (
+      {shown && !focus && (
         <Panel
           id="note-details"
-          label="detalles"
+          label="propiedades"
           side="right"
           initialWidth={280}
-          min={230}
+          min={240}
           max={440}
+          foldBelow={1280}
           open={detailsOpen}
           onOpenChange={setDetailsOpen}
         >
@@ -666,9 +867,12 @@ export function NotesWorkspace({
             detail={shown}
             organization={organization}
             projects={projects}
+            dirty={dirty}
+            syncStatus={overview.sync[shown.note.id]}
             onMetadata={changeMetadata}
             onSynced={reloadSynced}
             onAccessChange={changeAccess}
+            onTransition={transitionSelected}
             onComment={commentSelected}
             onOpenNote={(id) => {
               setDetailsOpen(false);
@@ -678,6 +882,28 @@ export function NotesWorkspace({
           />
         </Panel>
       )}
+
+      <CommandDialog open={switching} onOpenChange={setSwitching}>
+        <CommandInput placeholder="Abrir una nota…" />
+        <CommandList>
+          <CommandEmpty>Ninguna nota con ese título.</CommandEmpty>
+          <CommandGroup heading="Notas">
+            {switching &&
+              overview.titles.map((note) => (
+                <CommandItem
+                  key={note.id}
+                  value={`${note.title} ${note.id}`}
+                  onSelect={() => {
+                    setSwitching(false);
+                    open(note.id);
+                  }}
+                >
+                  <span className="truncate">{note.title}</span>
+                </CommandItem>
+              ))}
+          </CommandGroup>
+        </CommandList>
+      </CommandDialog>
 
       <OrganizationDialog
         open={organizing}
@@ -731,7 +957,7 @@ function EmptyPane({
   onImport: () => void;
 }) {
   return (
-    <div className="grid h-full place-items-center px-6 py-16 text-center">
+    <div className="grid flex-1 place-items-center px-6 py-16 text-center">
       <div className="max-w-sm space-y-3">
         <h2 className="text-base font-semibold tracking-tight">
           {hasNotes ? 'Elige una nota' : 'Notas'}
