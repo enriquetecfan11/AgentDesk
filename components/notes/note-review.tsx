@@ -64,7 +64,7 @@ export function NoteActions({
   }
 
   const actions = actionsFor(status);
-  const away = actions.filter((action) => action === 'archive' || action === 'discard');
+  const away: NoteAction[] = actions.filter((action) => action === 'archive' || action === 'discard');
 
   return (
     <>
