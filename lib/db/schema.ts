@@ -76,6 +76,22 @@ export const artifactKindEnum = pgEnum('artifact_kind', ['file', 'text', 'url'])
 
 export const noteSourceEnum = pgEnum('note_source', ['app', 'obsidian']);
 
+export const noteStatusEnum = pgEnum('note_status', [
+  'draft',
+  'pending_review',
+  'in_review',
+  'changes_requested',
+  'approved',
+  'archived',
+  'discarded',
+]);
+
+export const noteReviewKindEnum = pgEnum('note_review_kind', [
+  'comment',
+  'changes_requested',
+  'approval',
+]);
+
 export const noteVisibilityEnum = pgEnum('note_visibility', ['private', 'shared', 'workspace']);
 
 /**
@@ -274,6 +290,15 @@ export const notes = pgTable(
     contentMd: text('content_md').notNull().default(''),
     source: noteSourceEnum('source').notNull().default('app'),
     visibility: noteVisibilityEnum('visibility').notNull().default('private'),
+    status: noteStatusEnum('status').notNull().default('draft'),
+    // Climbs on every write: what optimistic concurrency compares.
+    revision: integer('revision').notNull().default(1),
+    // Climbs only when the title or body change.
+    version: integer('version').notNull().default(1),
+    // The version a person approved; cleared when the content changes.
+    approvedVersion: integer('approved_version'),
+    // Declared origin of a delegated note. A label: it grants no permission.
+    originAuthor: text('origin_author'),
     // Who wrote the note. `authorName` is denormalised for the same reason as
     // in the activity log: the list and the timeline survive agent deletion.
     authorType: actorTypeEnum('author_type').notNull().default('system'),
@@ -290,6 +315,47 @@ export const notes = pgTable(
     index('notes_author_idx').on(t.authorType, t.authorId),
     uniqueIndex('notes_title_unique').on(t.title),
   ],
+);
+
+/** The content of every version, with who authenticated to write it. */
+export const noteVersions = pgTable(
+  'note_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    noteId: uuid('note_id')
+      .notNull()
+      .references(() => notes.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    title: text('title').notNull(),
+    contentMd: text('content_md').notNull(),
+    authorType: actorTypeEnum('author_type').notNull(),
+    authorId: uuid('author_id'),
+    authorName: text('author_name').notNull(),
+    originAuthor: text('origin_author'),
+    reason: text('reason').notNull(),
+    createdAt,
+  },
+  (t) => [uniqueIndex('note_versions_note_version_unique').on(t.noteId, t.version)],
+);
+
+/** Review comments and approvals, each tied to the version it was about. */
+export const noteReviews = pgTable(
+  'note_reviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    noteId: uuid('note_id')
+      .notNull()
+      .references(() => notes.id, { onDelete: 'cascade' }),
+    kind: noteReviewKindEnum('kind').notNull(),
+    version: integer('version').notNull(),
+    body: text('body').notNull().default(''),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    userName: text('user_name').notNull(),
+    // Set on an approval that no longer stands.
+    invalidatedAt: timestamp('invalidated_at', { withTimezone: true }),
+    createdAt,
+  },
+  (t) => [index('note_reviews_note_idx').on(t.noteId, t.createdAt)],
 );
 
 // Resolved [[wiki links]] between notes, rebuilt whenever a note is saved.

@@ -1,8 +1,9 @@
 import { HttpError, json, parseJson, requireUuid, route } from '@/lib/api/http';
+import { mapNoteError } from '@/lib/api/note-errors';
 import { NOTE_READ_SCOPES, NOTE_UPDATE_SCOPES } from '@/lib/agent-token';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
-import { DuplicateNoteTitleError, getNote, updateNote } from '@/lib/domain/notes';
+import { getNote, updateNote } from '@/lib/domain/notes';
 import { agentViewer } from '@/lib/domain/note-access';
 import { noteUpdateSchema } from '@/lib/validation';
 
@@ -33,10 +34,9 @@ export async function PATCH(request: Request, { params }: Context) {
 
     let detail;
     try {
-      detail = await updateNote(agentViewer(actor), id, input);
+      detail = await updateNote(agentViewer(actor), id, input, agentActivityActor(actor));
     } catch (error) {
-      if (error instanceof DuplicateNoteTitleError) throw new HttpError(409, error.message);
-      throw error;
+      mapNoteError(error);
     }
 
     if (!detail) throw new HttpError(404, 'Nota no encontrada');

@@ -5,6 +5,7 @@
  * This is the contract the UI codes against, so the domain layer is free to
  * change how it reads the database.
  */
+import type { NoteStatus } from '@/lib/notes/lifecycle';
 import type {
   ApprovalStatusValue,
   RiskLevelValue,
@@ -141,6 +142,7 @@ export type ApprovalDTO = {
 export type NoteVisibility = 'private' | 'shared' | 'workspace';
 
 export type NoteAccessDTO = {
+  revision: number;
   visibility: NoteVisibility;
   shares: { agentId: string; canWrite: boolean }[];
 };
@@ -151,6 +153,12 @@ export type NoteDTO = {
   contentMd: string;
   source: 'app' | 'obsidian';
   visibility: NoteVisibility;
+  status: NoteStatus;
+  /** Send it back as `expectedRevision` on the next write. */
+  revision: number;
+  version: number;
+  approvedVersion: number | null;
+  originAuthor: string | null;
   authorType: 'human' | 'agent' | 'system';
   authorId: string | null;
   authorName: string;
@@ -165,6 +173,8 @@ export type NoteRef = { id: string; title: string };
 
 export type NoteListItemDTO = {
   id: string;
+  status: NoteStatus;
+  revision: number;
   title: string;
   /** Plain-text beginning of the note, for the list. */
   excerpt: string;
@@ -181,8 +191,32 @@ export type NoteListItemDTO = {
   backlinkCount: number;
 };
 
+export type NoteReviewDTO = {
+  id: string;
+  kind: 'comment' | 'changes_requested' | 'approval';
+  version: number;
+  body: string;
+  userName: string;
+  invalidatedAt: string | null;
+  createdAt: string;
+};
+
+export type NoteVersionDTO = {
+  version: number;
+  title: string;
+  contentMd: string;
+  authorType: 'human' | 'agent' | 'system';
+  authorId: string | null;
+  authorName: string;
+  originAuthor: string | null;
+  reason: string;
+  createdAt: string;
+};
+
 export type NoteDetailDTO = {
   note: NoteDTO;
+  /** Review comments and approvals, oldest first. */
+  reviews: NoteReviewDTO[];
   project: ProjectRef | null;
   /** Notes pointing here. */
   backlinks: NoteRef[];

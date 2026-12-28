@@ -49,7 +49,10 @@ export function humanPaths(): Record<string, Record<string, Json>> {
     // Detail responses may include additional related entities (subtasks, links, tokens…).
     add(`/api/${resource}/{id}`, 'get', `Detalle de ${singular}`, { schema: envelope(singular, model) });
     add(`/api/${resource}/{id}`, 'patch', `Actualizar ${singular}`, { body: update, schema: envelope(singular, model) });
-    add(`/api/${resource}/{id}`, 'delete', `Eliminar ${singular}`, { schema: ref('Ok') });
+    add(`/api/${resource}/{id}`, 'delete', `Eliminar ${singular}`, {
+      schema: ref('Ok'),
+      parameters: resource === 'notes' ? query('expectedRevision') : [],
+    });
   }
   add('/api/tasks/{id}/activity', 'get', 'Historial de cambios de una tarea', {
     schema: list('activity', 'Activity'),
@@ -71,6 +74,9 @@ export function humanPaths(): Record<string, Record<string, Json>> {
   add('/api/notes/by-title', 'put', 'Crear o reemplazar una nota por título', { body: v.noteUpsertSchema, schema: ref('NoteAppendEnvelope') });
   add('/api/notes/{id}/access', 'get', 'Visibilidad y ACL de una nota');
   add('/api/notes/{id}/access', 'put', 'Reemplazar visibilidad y ACL', { body: v.noteAccessSchema });
+  add('/api/notes/{id}/transitions', 'post', 'Revisar, archivar, descartar o restaurar', { body: v.noteTransitionSchema });
+  add('/api/notes/{id}/reviews', 'post', 'Comentario de revisión para el agente', { body: v.noteCommentSchema, status: 201 });
+  add('/api/notes/{id}/versions', 'get', 'Historial de versiones');
   add('/api/delegations', 'get', 'Lista de delegaciones', { parameters: query('agentId', 'taskId', 'status'), schema: list('delegations', 'Delegation') });
   add('/api/delegations', 'post', 'Crear delegación', { body: v.delegationCreateSchema, status: 201, schema: envelope('delegation', 'Delegation') });
   add('/api/delegations/{id}', 'get', 'Detalle de delegación', { schema: envelope('delegation', 'Delegation') });

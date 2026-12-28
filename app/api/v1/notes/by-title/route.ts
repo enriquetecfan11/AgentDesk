@@ -35,8 +35,8 @@ export async function GET(request: Request) {
  * PUT /api/v1/notes/by-title
  *
  * Creates the note when it does not exist and replaces its body when it does.
- * `createIfMissing: false` turns a missing note into a 404; `expectedUpdatedAt`
- * turns a concurrent edit into a 409 instead of a silent overwrite.
+ * `createIfMissing: false` turns a missing note into a 404. Replacing needs
+ * `expectedRevision`, so a concurrent edit is a 409 instead of a silent overwrite.
  *
  * 201 when the note was created, 200 when it was replaced.
  */

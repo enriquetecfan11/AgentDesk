@@ -161,6 +161,14 @@ const noteSchema: Json = {
     taskId: { type: 'string', format: 'uuid', nullable: true },
     createdAt: { type: 'string', format: 'date-time' },
     updatedAt: { type: 'string', format: 'date-time' },
+    status: {
+      type: 'string',
+      enum: ['draft', 'pending_review', 'in_review', 'changes_requested', 'approved', 'archived', 'discarded'],
+    },
+    revision: { type: 'integer', description: 'Envíala como `expectedRevision` al escribir.' },
+    version: { type: 'integer' },
+    approvedVersion: { type: 'integer', nullable: true },
+    originAuthor: { type: 'string', nullable: true, description: 'Declarado; no da permisos.' },
   },
 };
 
@@ -604,7 +612,7 @@ export function buildOpenApi(baseUrl: string) {
           description:
             'Scope `notes:create` o `notes:update:*`. 201 si la creó, 200 si la reemplazó. ' +
             '`createIfMissing: false` convierte una nota ausente en 404; ' +
-            '`expectedUpdatedAt` convierte una edición concurrente en 409.',
+            'Reemplazar exige `expectedRevision`; una revisión antigua devuelve 409.',
           requestBody: jsonBody('NoteUpsert'),
           responses: {
             200: jsonResponse('Nota reemplazada', 'NoteAppendEnvelope'),
@@ -643,6 +651,39 @@ export function buildOpenApi(baseUrl: string) {
             404: errors[404],
             409: { $ref: '#/components/responses/Conflict' },
             422: errors[422],
+          },
+        },
+      },
+      '/api/v1/notes/{id}/submit': {
+        post: {
+          tags: ['Notas'],
+          operationId: 'submitNote',
+          summary: 'Envía una nota a revisión',
+          description: 'Scope `notes:submit` y permiso de escritura sobre la nota.',
+          parameters: [taskIdParam],
+          requestBody: jsonBody('NoteSubmit'),
+          responses: {
+            200: jsonResponse('Nota pendiente de revisión', 'NoteDetailEnvelope'),
+            401: errors[401],
+            403: errors[403],
+            404: errors[404],
+            409: { $ref: '#/components/responses/Conflict' },
+            422: errors[422],
+          },
+        },
+      },
+      '/api/v1/notes/{id}/versions': {
+        get: {
+          tags: ['Notas'],
+          operationId: 'listNoteVersions',
+          summary: 'Historial de versiones de una nota legible',
+          description: 'Scope `notes:history`.',
+          parameters: [taskIdParam],
+          responses: {
+            200: { description: 'Versiones, de la más reciente a la más antigua' },
+            401: errors[401],
+            403: errors[403],
+            404: errors[404],
           },
         },
       },
@@ -989,6 +1030,7 @@ export function buildOpenApi(baseUrl: string) {
             created: { type: 'boolean' },
           },
         },
+        NoteSubmit: inputSchema(validation.noteSubmitSchema),
         NoteCreate: inputSchema(validation.noteCreateSchema),
         NoteUpdate: inputSchema(validation.noteUpdateSchema),
         NoteAppend: inputSchema(validation.noteAppendSchema),

@@ -1,9 +1,25 @@
 import 'server-only';
 
-import { and, asc, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 
 import { db } from '@/lib/db/client';
-import { agents, noteLinks, noteShares, notes, projects } from '@/lib/db/schema';
+import {
+  agents,
+  noteLinks,
+  noteReviews,
+  noteShares,
+  noteVersions,
+  notes,
+  projects,
+  type Note,
+} from '@/lib/db/schema';
+import {
+  afterEdit,
+  assertEditable,
+  assertRevision,
+  STALE_NOTE_MESSAGE,
+  transition,
+} from '@/lib/notes/lifecycle';
 import { forbidden, invalid } from '@/lib/domain/errors';
 import {
   canWriteNote,
@@ -17,13 +33,21 @@ import { markdownFileToNote, noteToMarkdownFile } from '@/lib/notes/frontmatter'
 import { joinNoteContent, markdownToPlainText, noteExcerpt } from '@/lib/notes/markdown';
 import { extractWikiLinks, normalizeTitle } from '@/lib/notes/wikilinks';
 import { emitEvent } from '@/lib/domain/events';
-import type { NoteAccessDTO, NoteDetailDTO, NoteListItemDTO, NoteRef } from '@/lib/types';
+import type {
+  NoteAccessDTO,
+  NoteDetailDTO,
+  NoteListItemDTO,
+  NoteRef,
+  NoteReviewDTO,
+  NoteVersionDTO,
+} from '@/lib/types';
 import {
   NOTE_CONTENT_MAX,
   type NoteAccessInput,
   type NoteAppendInput,
   type NoteCreateInput,
   type NoteImportInput,
+  type NoteTransitionInput,
   type NoteUpdateInput,
   type NoteUpsertInput,
 } from '@/lib/validation';
@@ -209,6 +233,8 @@ export async function listNotes(
 
     return {
       id: note.id,
+      status: note.status,
+      revision: note.revision,
       title: note.title,
       excerpt: noteExcerpt(note.contentMd, note.title),
       authorType: note.authorType,
@@ -320,7 +346,8 @@ async function loadDetail(
     return { title: target, note: found ? toRef(found) : null };
   });
 
-  const [backlinkRows, relatedRows] = await Promise.all([
+  const [reviews, backlinkRows, relatedRows] = await Promise.all([
+    listReviews(id),
     db
       .select({ id: notes.id, title: notes.title })
       .from(noteLinks)
@@ -341,6 +368,7 @@ async function loadDetail(
 
   return {
     note: serializeNote(row.note),
+    reviews,
     project: row.project
       ? {
           id: row.project.id,
@@ -454,6 +482,108 @@ export async function rebuildAllLinks(): Promise<number> {
 // Writes
 // ---------------------------------------------------------------------------
 
+// Every write goes through `saveNote` or a compare-and-swap on `revision`, so
+// nobody overwrites what they have not read.
+
+function actorKind(viewer: NoteViewer) {
+  return viewer.type === 'human' ? 'human' : 'agent';
+}
+
+function versionRow(note: Note, author: NoteAuthor, reason: string) {
+  return {
+    noteId: note.id,
+    version: note.version,
+    title: note.title,
+    contentMd: note.contentMd,
+    authorType: author.type,
+    authorId: author.id,
+    authorName: author.name,
+    originAuthor: note.originAuthor,
+    reason,
+  };
+}
+
+/** The note as the viewer may see it, or `null`. */
+async function readableRow(viewer: NoteViewer, id: string): Promise<Note | null> {
+  const [row] = await db
+    .select()
+    .from(notes)
+    .where(and(eq(notes.id, id), readableNotes(viewer)))
+    .limit(1);
+  return row ?? null;
+}
+
+async function assertWritable(viewer: NoteViewer, id: string): Promise<void> {
+  if (!(await canWriteNote(viewer, id))) throw forbidden('No tienes permiso para modificar esta nota');
+}
+
+type NoteChanges = {
+  title?: string;
+  contentMd?: string;
+  projectId?: string | null;
+  taskId?: string | null;
+};
+
+/**
+ * Applies an edit on top of the revision in `current`, recording a version and
+ * dropping the approval when the content changed. Fails if anyone wrote first.
+ */
+async function saveNote(
+  current: Note,
+  changes: NoteChanges,
+  author: NoteAuthor,
+  reason: string,
+): Promise<void> {
+  const { changed, ...next } = afterEdit(current, changes);
+  const patch = Object.fromEntries(
+    Object.entries(changes).filter(
+      ([key, value]) => value !== undefined && value !== current[key as keyof NoteChanges],
+    ),
+  );
+  if (Object.keys(patch).length === 0) return;
+
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(notes)
+      .set({ ...patch, ...next, revision: current.revision + 1, updatedAt: new Date() })
+      .where(and(eq(notes.id, current.id), eq(notes.revision, current.revision)))
+      .returning();
+    if (!row) throw new NoteConflictError(STALE_NOTE_MESSAGE);
+    if (!changed) return;
+
+    await tx.insert(noteVersions).values(versionRow(row, author, reason));
+    await tx
+      .update(noteReviews)
+      .set({ invalidatedAt: new Date() })
+      .where(
+        and(
+          eq(noteReviews.noteId, current.id),
+          eq(noteReviews.kind, 'approval'),
+          isNull(noteReviews.invalidatedAt),
+        ),
+      );
+  });
+}
+
+/** A new note and its first version, or nothing. */
+async function insertNote(
+  values: typeof notes.$inferInsert,
+  author: NoteAuthor,
+  reason: string,
+): Promise<Note> {
+  try {
+    return await db.transaction(async (tx) => {
+      const [row] = await tx.insert(notes).values(values).returning();
+      await tx.insert(noteVersions).values(versionRow(row, author, reason));
+      return row;
+    });
+  } catch (error) {
+    // The title pre-checks can lose a race; the index is the real guarantee.
+    if (isUniqueViolation(error)) throw new DuplicateNoteTitleError(values.title);
+    throw error;
+  }
+}
+
 export async function createNote(
   viewer: NoteViewer,
   input: NoteCreateInput,
@@ -463,29 +593,21 @@ export async function createNote(
   const index = await titleIndex();
   if (index.has(normalizeTitle(input.title))) throw new DuplicateNoteTitleError(input.title);
 
-  let id: string;
-
-  try {
-    const [row] = await db
-      .insert(notes)
-      .values({
-        title: input.title,
-        contentMd: input.contentMd ?? '',
-        projectId: input.projectId ?? null,
-        taskId: input.taskId ?? null,
-        source: 'app',
-        authorType: author.type,
-        authorId: author.id,
-        authorName: author.name,
-      })
-      .returning();
-
-    id = row.id;
-  } catch (error) {
-    // The pre-check above can lose a race; the index is the real guarantee.
-    if (isUniqueViolation(error)) throw new DuplicateNoteTitleError(input.title);
-    throw error;
-  }
+  const { id } = await insertNote(
+    {
+      title: input.title,
+      contentMd: input.contentMd ?? '',
+      projectId: input.projectId ?? null,
+      taskId: input.taskId ?? null,
+      source: 'app',
+      authorType: author.type,
+      authorId: author.id,
+      authorName: author.name,
+      originAuthor: input.originAuthor ?? null,
+    },
+    author,
+    input.reason || 'Creación',
+  );
 
   // Every link in the vault is recomputed, not just the new note's: a title
   // that did not exist until now may well be what some other note was already
@@ -501,34 +623,32 @@ export async function updateNote(
   viewer: NoteViewer,
   id: string,
   input: NoteUpdateInput,
+  author: NoteAuthor,
 ): Promise<NoteDetailDTO | null> {
-  const [current] = await db
-    .select()
-    .from(notes)
-    .where(and(eq(notes.id, id), readableNotes(viewer)))
-    .limit(1);
+  const current = await readableRow(viewer, id);
   if (!current) return null;
   await assertWritable(viewer, id);
+  assertRevision(current.revision, input.expectedRevision);
+  assertEditable(actorKind(viewer), current.status);
 
-  const patch: Partial<typeof notes.$inferInsert> = { updatedAt: new Date() };
-  let renamed = false;
-
-  if (input.title !== undefined && input.title !== current.title) {
-    const index = await titleIndex();
-    const clash = index.get(normalizeTitle(input.title));
-    if (clash && clash.id !== id) throw new DuplicateNoteTitleError(input.title);
-
-    patch.title = input.title;
-    renamed = true;
+  const renamed = input.title !== undefined && input.title !== current.title;
+  if (renamed) {
+    const clash = (await titleIndex()).get(normalizeTitle(input.title!));
+    if (clash && clash.id !== id) throw new DuplicateNoteTitleError(input.title!);
   }
 
-  if (input.contentMd !== undefined) patch.contentMd = input.contentMd;
-  if (input.projectId !== undefined) patch.projectId = input.projectId ?? null;
-  if (input.taskId !== undefined) patch.taskId = input.taskId ?? null;
-
   try {
-    const [row] = await db.update(notes).set(patch).where(eq(notes.id, id)).returning();
-    if (!row) return null;
+    await saveNote(
+      current,
+      {
+        title: input.title,
+        contentMd: input.contentMd,
+        projectId: input.projectId,
+        taskId: input.taskId,
+      },
+      author,
+      input.reason || (renamed ? 'Renombrado' : 'Edición'),
+    );
   } catch (error) {
     if (isUniqueViolation(error)) throw new DuplicateNoteTitleError(input.title ?? current.title);
     throw error;
@@ -545,22 +665,16 @@ export async function updateNote(
   emitEvent('note.changed', {
     id,
     action: renamed ? 'renamed' : 'updated',
-    title: patch.title ?? current.title,
+    title: input.title ?? current.title,
   });
   return getNote(viewer, id);
-}
-
-async function assertWritable(viewer: NoteViewer, id: string): Promise<void> {
-  if (!(await canWriteNote(viewer, id))) throw forbidden('No tienes permiso para modificar esta nota');
 }
 
 /**
  * Appends markdown to the note with that title, creating it when missing.
  *
- * The write is a compare-and-swap on the body instead of a read-modify-write:
- * if another writer (a human autosave, another agent) changed the note between
- * our SELECT and our UPDATE, the UPDATE matches zero rows and we try again.
- * That is what keeps two concurrent agents from losing one of the entries.
+ * An append adds and never overwrites, so without `expectedRevision` it is
+ * simply retried on top of whatever another writer just saved.
  */
 export async function appendToNote(
   viewer: NoteViewer,
@@ -573,17 +687,7 @@ export async function appendToNote(
     if (!input.createIfMissing) throw new NoteNotFoundError(input.title);
 
     try {
-      const detail = await createNote(
-        viewer,
-        {
-          title: input.title,
-          contentMd: input.contentMd,
-          projectId: input.projectId,
-          taskId: input.taskId,
-        },
-        author,
-      );
-      return { detail, created: true };
+      return { detail: await createNote(viewer, input, author), created: true };
     } catch (error) {
       // Another request created the same title in the meantime: append to it.
       if (!(error instanceof DuplicateNoteTitleError)) throw error;
@@ -598,29 +702,26 @@ export async function appendToNote(
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     await assertWritable(viewer, target.id);
-
-    const [current] = await db
-      .select({ contentMd: notes.contentMd })
-      .from(notes)
-      .where(eq(notes.id, target.id))
-      .limit(1);
-
+    const current = await readableRow(viewer, target.id);
     if (!current) throw new NoteNotFoundError(input.title);
+    if (input.expectedRevision !== undefined) {
+      assertRevision(current.revision, input.expectedRevision);
+    }
+    assertEditable(actorKind(viewer), current.status);
 
     const next = joinNoteContent(current.contentMd, input.contentMd, separator);
     if (next.length > NOTE_CONTENT_MAX) throw new NoteTooLargeError();
 
-    const updated = await db
-      .update(notes)
-      .set({ contentMd: next, updatedAt: new Date() })
-      .where(and(eq(notes.id, target.id), eq(notes.contentMd, current.contentMd)))
-      .returning({ id: notes.id });
-
-    if (updated.length > 0) {
-      await rebuildLinks(target.id);
-      emitEvent('note.changed', { id: target.id, action: 'appended', title: input.title });
-      return { detail: (await getNote(viewer, target.id))!, created: false };
+    try {
+      await saveNote(current, { contentMd: next }, author, input.reason || 'Contenido añadido');
+    } catch (error) {
+      if (error instanceof NoteConflictError && input.expectedRevision === undefined) continue;
+      throw error;
     }
+
+    await rebuildLinks(target.id);
+    emitEvent('note.changed', { id: target.id, action: 'appended', title: input.title });
+    return { detail: (await getNote(viewer, target.id))!, created: false };
   }
 
   throw new NoteConflictError();
@@ -629,67 +730,195 @@ export async function appendToNote(
 /**
  * Creates or replaces a note addressed by title.
  *
- * Replacement goes through `updateNote`, so a renamed-through-title note still
- * rebuilds the link graph and keeps its id.
+ * Replacement goes through `updateNote`, so it needs the revision the caller
+ * read and keeps the note's id.
  */
 export async function upsertNoteByTitle(
   viewer: NoteViewer,
   input: NoteUpsertInput,
   author: NoteAuthor = SYSTEM_AUTHOR,
 ): Promise<{ detail: NoteDetailDTO; created: boolean }> {
-  const existing = await findNoteByTitle(viewer, input.title);
+  const target = await findNoteByTitle(viewer, input.title);
 
-  if (!existing) {
+  if (!target) {
     if (!input.createIfMissing) throw new NoteNotFoundError(input.title);
-
-    try {
-      const detail = await createNote(
-        viewer,
-        {
-          title: input.title,
-          contentMd: input.contentMd,
-          projectId: input.projectId,
-          taskId: input.taskId,
-        },
-        author,
-      );
-      return { detail, created: true };
-    } catch (error) {
-      if (!(error instanceof DuplicateNoteTitleError)) throw error;
-      if (!(await findNoteByTitle(viewer, input.title))) throw error;
-      // Lost the creation race: fall through and replace the winner's body.
-    }
+    // A creation race ends in "title taken": the winner's body is not replaced.
+    return { detail: await createNote(viewer, input, author), created: true };
   }
 
-  const target = existing ?? (await findNoteByTitle(viewer, input.title));
-  if (!target) throw new NoteConflictError();
-
-  if (input.expectedUpdatedAt) {
-    const current = await getNote(viewer, target.id);
-    if (!current) throw new NoteNotFoundError(input.title);
-    if (new Date(current.note.updatedAt).getTime() !== new Date(input.expectedUpdatedAt).getTime()) {
-      throw new NoteConflictError('La nota cambió desde la versión que leíste');
-    }
+  if (input.expectedRevision === undefined) {
+    throw new NoteConflictError('Para reemplazar una nota existente indica expectedRevision');
   }
 
-  const detail = await updateNote(viewer, target.id, {
-    contentMd: input.contentMd,
-    ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
-    ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
-  });
+  const detail = await updateNote(
+    viewer,
+    target.id,
+    {
+      expectedRevision: input.expectedRevision,
+      reason: input.reason || 'Reemplazo',
+      contentMd: input.contentMd,
+      projectId: input.projectId,
+      taskId: input.taskId,
+    },
+    author,
+  );
 
   if (!detail) throw new NoteNotFoundError(input.title);
   return { detail, created: false };
 }
 
-export async function deleteNote(viewer: NoteViewer, id: string): Promise<boolean> {
+export async function deleteNote(
+  viewer: NoteViewer,
+  id: string,
+  expectedRevision: number,
+): Promise<boolean> {
   requireHuman(viewer, 'eliminar notas');
   const [row] = await db
     .delete(notes)
-    .where(eq(notes.id, id))
+    .where(and(eq(notes.id, id), eq(notes.revision, expectedRevision)))
     .returning({ id: notes.id, title: notes.title });
-  if (row) emitEvent('note.changed', { id, action: 'deleted', title: row.title });
-  return Boolean(row);
+
+  if (!row) {
+    if (await readableRow(viewer, id)) throw new NoteConflictError(STALE_NOTE_MESSAGE);
+    return false;
+  }
+
+  emitEvent('note.changed', { id, action: 'deleted', title: row.title });
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Review and history
+// ---------------------------------------------------------------------------
+
+export type Reviewer = { id: string; name: string };
+
+async function listReviews(noteId: string): Promise<NoteReviewDTO[]> {
+  const rows = await db
+    .select()
+    .from(noteReviews)
+    .where(eq(noteReviews.noteId, noteId))
+    .orderBy(asc(noteReviews.createdAt));
+
+  return rows.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    version: row.version,
+    body: row.body,
+    userName: row.userName,
+    invalidatedAt: row.invalidatedAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  }));
+}
+
+/**
+ * Moves a note through its lifecycle. Agents may only submit, with
+ * `notes:submit` on a note they can write; `reviewer` is the person deciding.
+ */
+export async function transitionNote(
+  viewer: NoteViewer,
+  id: string,
+  input: NoteTransitionInput,
+  reviewer: Reviewer | null = null,
+): Promise<NoteDetailDTO | null> {
+  const current = await readableRow(viewer, id);
+  if (!current) return null;
+
+  if (viewer.type === 'agent') {
+    requireNotePermission(viewer, 'notes:submit');
+    await assertWritable(viewer, id);
+  }
+
+  assertRevision(current.revision, input.expectedRevision);
+  const next = transition(actorKind(viewer), input.action, current);
+
+  const comment = input.comment?.trim() ?? '';
+  if (input.action === 'request_changes' && !comment) {
+    throw invalid('Explica qué cambios pides');
+  }
+
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(notes)
+      .set({ ...next, revision: current.revision + 1, updatedAt: new Date() })
+      .where(and(eq(notes.id, id), eq(notes.revision, current.revision)))
+      .returning({ id: notes.id });
+    if (!row) throw new NoteConflictError(STALE_NOTE_MESSAGE);
+
+    if (next.approvedVersion === null) {
+      await tx
+        .update(noteReviews)
+        .set({ invalidatedAt: new Date() })
+        .where(
+          and(
+            eq(noteReviews.noteId, id),
+            eq(noteReviews.kind, 'approval'),
+            isNull(noteReviews.invalidatedAt),
+          ),
+        );
+    }
+
+    if (!reviewer) return;
+    const kind =
+      input.action === 'approve' ? 'approval' : input.action === 'request_changes' ? 'changes_requested' : 'comment';
+    if (kind === 'comment' && !comment) return;
+
+    await tx.insert(noteReviews).values({
+      noteId: id,
+      kind,
+      version: current.version,
+      body: comment,
+      userId: reviewer.id,
+      userName: reviewer.name,
+    });
+  });
+
+  emitEvent('note.changed', { id, action: next.status, title: current.title });
+  return getNote(viewer, id);
+}
+
+/** A person's note to the agent. It adds and changes nothing else. */
+export async function addReviewComment(
+  viewer: NoteViewer,
+  id: string,
+  body: string,
+  reviewer: Reviewer,
+): Promise<NoteDetailDTO | null> {
+  requireHuman(viewer, 'añadir comentarios de revisión');
+  const current = await readableRow(viewer, id);
+  if (!current) return null;
+
+  await db.insert(noteReviews).values({
+    noteId: id,
+    kind: 'comment',
+    version: current.version,
+    body,
+    userId: reviewer.id,
+    userName: reviewer.name,
+  });
+
+  emitEvent('note.changed', { id, action: 'commented', title: current.title });
+  return getNote(viewer, id);
+}
+
+/** Newest first. Needs `notes:history` and the note to be readable now. */
+export async function listNoteVersions(
+  viewer: NoteViewer,
+  id: string,
+): Promise<NoteVersionDTO[] | null> {
+  requireNotePermission(viewer, 'notes:history');
+  if (!(await readableRow(viewer, id))) return null;
+
+  const rows = await db
+    .select()
+    .from(noteVersions)
+    .where(eq(noteVersions.noteId, id))
+    .orderBy(desc(noteVersions.version));
+
+  return rows.map(({ id: _id, noteId: _noteId, createdAt, ...version }) => ({
+    ...version,
+    createdAt: createdAt.toISOString(),
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -737,10 +966,20 @@ export async function importNotes(
         continue;
       }
 
-      await db
-        .update(notes)
-        .set({ contentMd: parsed.contentMd, updatedAt: new Date() })
-        .where(eq(notes.id, existing.id));
+      const [current] = await db.select().from(notes).where(eq(notes.id, existing.id)).limit(1);
+      // Archived and discarded notes are restored by hand before being touched.
+      if (!current || current.status === 'archived' || current.status === 'discarded') {
+        summary.skipped += 1;
+        continue;
+      }
+
+      try {
+        await saveNote(current, { contentMd: parsed.contentMd }, author, 'Importación');
+      } catch (error) {
+        if (!(error instanceof NoteConflictError)) throw error;
+        summary.skipped += 1;
+        continue;
+      }
 
       summary.updated += 1;
       summary.titles.push(parsed.title);
@@ -748,23 +987,24 @@ export async function importNotes(
     }
 
     try {
-      const [row] = await db
-        .insert(notes)
-        .values({
+      const row = await insertNote(
+        {
           title: parsed.title,
           contentMd: parsed.contentMd,
           source: 'obsidian',
           authorType: author.type,
           authorId: author.id,
           authorName: author.name,
-        })
-        .returning();
+        },
+        author,
+        'Importación',
+      );
 
       index.set(key, { id: row.id, title: row.title });
       summary.created += 1;
       summary.titles.push(parsed.title);
     } catch (error) {
-      if (isUniqueViolation(error)) {
+      if (error instanceof DuplicateNoteTitleError) {
         summary.skipped += 1;
         continue;
       }
@@ -819,7 +1059,7 @@ export async function getNoteAccess(viewer: NoteViewer, id: string): Promise<Not
   requireHuman(viewer, 'gestionar permisos de notas');
 
   const [note] = await db
-    .select({ visibility: notes.visibility })
+    .select({ visibility: notes.visibility, revision: notes.revision })
     .from(notes)
     .where(eq(notes.id, id))
     .limit(1);
@@ -830,7 +1070,7 @@ export async function getNoteAccess(viewer: NoteViewer, id: string): Promise<Not
     .from(noteShares)
     .where(eq(noteShares.noteId, id));
 
-  return { visibility: note.visibility, shares };
+  return { revision: note.revision, visibility: note.visibility, shares };
 }
 
 /** Replaces both at once. The body and `updatedAt` are left alone. */
@@ -852,8 +1092,8 @@ export async function setNoteAccess(
   const updated = await db.transaction(async (tx) => {
     const [note] = await tx
       .update(notes)
-      .set({ visibility: input.visibility })
-      .where(eq(notes.id, id))
+      .set({ visibility: input.visibility, revision: input.expectedRevision + 1 })
+      .where(and(eq(notes.id, id), eq(notes.revision, input.expectedRevision)))
       .returning({ title: notes.title });
     if (!note) return null;
 
@@ -863,7 +1103,10 @@ export async function setNoteAccess(
     }
     return note;
   });
-  if (!updated) return null;
+  if (!updated) {
+    if (await readableRow(viewer, id)) throw new NoteConflictError(STALE_NOTE_MESSAGE);
+    return null;
+  }
 
   emitEvent('note.changed', { id, action: 'access', title: updated.title });
   return getNoteAccess(viewer, id);

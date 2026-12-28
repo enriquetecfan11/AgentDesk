@@ -441,6 +441,8 @@ const createNoteTool: ToolDefinition = {
   inputSchema: {
     type: 'object',
     properties: {
+      originAuthor: { type: 'string' },
+      reason: { type: 'string' },
       title: { type: 'string' },
       contentMd: { type: 'string' },
       projectId: { type: 'string' },
@@ -475,17 +477,20 @@ const updateNoteArgs = noteUpdateSchema.extend({ noteId: uuid });
 
 const updateNoteTool: ToolDefinition = {
   name: 'update_note',
-  description: 'Edita una nota. El grafo de enlaces se reconstruye solo.',
+  description:
+    'Edita una nota en borrador o con cambios solicitados. expectedRevision es la revision que leíste con get_note.',
   inputSchema: {
     type: 'object',
     properties: {
+      expectedRevision: { type: 'number' },
+      reason: { type: 'string' },
       noteId: { type: 'string' },
       title: { type: 'string' },
       contentMd: { type: 'string' },
       projectId: { type: 'string' },
       taskId: { type: 'string' },
     },
-    required: ['noteId'],
+    required: ['noteId', 'expectedRevision'],
     additionalProperties: false,
   },
   schema: updateNoteArgs,
@@ -495,7 +500,12 @@ const updateNoteTool: ToolDefinition = {
     const { noteId, ...patch } = parseArgs(updateNoteArgs, raw);
 
     try {
-      const note = await updateNote(agentViewer(ctx.actor), noteId, patch);
+      const note = await updateNote(
+        agentViewer(ctx.actor),
+        noteId,
+        patch,
+        agentActivityActor(ctx.actor),
+      );
       if (!note) throw new ToolError(`No existe la nota ${noteId}`);
 
       await logActivity({
@@ -521,6 +531,9 @@ const appendNoteTool: ToolDefinition = {
   inputSchema: {
     type: 'object',
     properties: {
+      expectedRevision: { type: 'number' },
+      originAuthor: { type: 'string' },
+      reason: { type: 'string' },
       title: { type: 'string' },
       contentMd: { type: 'string' },
       separator: { type: 'string' },
@@ -563,10 +576,14 @@ const upsertNoteTool: ToolDefinition = {
   name: 'upsert_note',
   description:
     'Crea o reemplaza una nota por su título, sin necesidad de conocer el id. ' +
+    'Para reemplazar una existente indica expectedRevision. ' +
     'Con createIfMissing=false falla si no existe. Devuelve created=true si la creó.',
   inputSchema: {
     type: 'object',
     properties: {
+      expectedRevision: { type: 'number' },
+      originAuthor: { type: 'string' },
+      reason: { type: 'string' },
       title: { type: 'string' },
       contentMd: { type: 'string' },
       projectId: { type: 'string' },

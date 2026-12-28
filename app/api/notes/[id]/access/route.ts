@@ -1,4 +1,5 @@
 import { HttpError, json, parseJson, requireApiUser, requireUuid, route } from '@/lib/api/http';
+import { mapNoteError } from '@/lib/api/note-errors';
 import { logActivity } from '@/lib/domain/activity';
 import { HUMAN_VIEWER } from '@/lib/domain/note-access';
 import { getNoteAccess, setNoteAccess } from '@/lib/domain/notes';
@@ -29,7 +30,12 @@ export async function PUT(request: Request, { params }: Context) {
     const id = requireUuid((await params).id, 'Nota no encontrada');
     const input = await parseJson(request, noteAccessSchema);
 
-    const access = await setNoteAccess(HUMAN_VIEWER, id, input);
+    let access;
+    try {
+      access = await setNoteAccess(HUMAN_VIEWER, id, input);
+    } catch (error) {
+      mapNoteError(error);
+    }
     if (!access) throw new HttpError(404, 'Nota no encontrada');
 
     await logActivity({

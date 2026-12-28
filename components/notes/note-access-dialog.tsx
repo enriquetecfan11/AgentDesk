@@ -38,7 +38,14 @@ const HELP: Record<NoteVisibility, string> = {
 type Level = 'none' | 'read' | 'write';
 
 /** Visibility and ACL of one note. Loaded on open, saved in one go. */
-export function NoteAccessDialog({ noteId }: { noteId: string }) {
+export function NoteAccessDialog({
+  noteId,
+  onSave,
+}: {
+  noteId: string;
+  /** Saves with the revision the editor holds; reports its own errors. */
+  onSave: (access: Omit<NoteAccessDTO, 'revision'>) => Promise<boolean>;
+}) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [agents, setAgents] = useState<AgentDTO[] | null>(null);
@@ -68,19 +75,17 @@ export function NoteAccessDialog({ noteId }: { noteId: string }) {
 
   async function save() {
     setBusy(true);
-    try {
-      await api.put(`/api/notes/${noteId}/access`, {
-        visibility,
-        shares: Object.entries(levels)
-          .filter(([, level]) => level !== 'none')
-          .map(([agentId, level]) => ({ agentId, canWrite: level === 'write' })),
-      });
+    const ok = await onSave({
+      visibility,
+      shares: Object.entries(levels)
+        .filter(([, level]) => level !== 'none')
+        .map(([agentId, level]) => ({ agentId, canWrite: level === 'write' })),
+    });
+    setBusy(false);
+
+    if (ok) {
       toast.success('Acceso actualizado');
       setOpen(false);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se pudo guardar el acceso');
-    } finally {
-      setBusy(false);
     }
   }
 

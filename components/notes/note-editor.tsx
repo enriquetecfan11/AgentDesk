@@ -14,6 +14,7 @@ import {
 import { useEffect, useState } from 'react';
 
 import { MarkdownView } from '@/components/notes/markdown-view';
+import { NoteReview } from '@/components/notes/note-review';
 import { NoteAccessDialog } from '@/components/notes/note-access-dialog';
 import {
   AlertDialog,
@@ -36,7 +37,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import type { NoteDetailDTO, NoteRef, ProjectDTO } from '@/lib/types';
+import type { NoteAction } from '@/lib/notes/lifecycle';
+import type { NoteAccessDTO, NoteDetailDTO, NoteRef, ProjectDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 const AUTOSAVE_DELAY = 900;
@@ -62,6 +64,9 @@ export function NoteEditor({
   onCreateNote,
   onProjectChange,
   onBack,
+  onTransition,
+  onComment,
+  onAccessChange,
 }: {
   detail: NoteDetailDTO;
   projects: ProjectDTO[];
@@ -72,11 +77,17 @@ export function NoteEditor({
   onCreateNote: (title: string) => void;
   onProjectChange: (projectId: string | null) => void;
   onBack: () => void;
+  onTransition: (action: NoteAction, comment: string) => Promise<boolean>;
+  onComment: (body: string) => Promise<boolean>;
+  onAccessChange: (access: Omit<NoteAccessDTO, 'revision'>) => Promise<boolean>;
 }) {
   const [mode, setMode] = useState<'edit' | 'preview'>(detail.note.contentMd ? 'preview' : 'edit');
   const [title, setTitle] = useState(detail.note.title);
   const [contentMd, setContentMd] = useState(detail.note.contentMd);
   const [state, setState] = useState<SaveState>('idle');
+
+  // Put away: restore it before changing anything.
+  const locked = detail.note.status === 'archived' || detail.note.status === 'discarded';
 
   const dirty = title.trim() !== detail.note.title || contentMd !== detail.note.contentMd;
 
@@ -97,13 +108,13 @@ export function NoteEditor({
   }
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || locked) return;
 
     const timer = setTimeout(() => void save(), AUTOSAVE_DELAY);
     return () => clearTimeout(timer);
     // `save` closes over the current draft, so the draft is the dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, contentMd, dirty]);
+  }, [title, contentMd, dirty, locked]);
 
   return (
     <div className="flex h-full flex-col">
@@ -153,7 +164,7 @@ export function NoteEditor({
             Vista previa
           </Button>
 
-          <NoteAccessDialog noteId={detail.note.id} />
+          <NoteAccessDialog noteId={detail.note.id} onSave={onAccessChange} />
 
           <AlertDialog>
             <AlertDialogTrigger asChild>
@@ -191,11 +202,13 @@ export function NoteEditor({
             if (dirty) void save();
           }}
           aria-label="Título de la nota"
+          readOnly={locked}
           placeholder="Título de la nota"
           className="h-9 min-w-0 border-0 px-1 text-base font-semibold shadow-none focus-visible:ring-0 dark:bg-transparent"
         />
 
         <Select
+          disabled={locked}
           value={detail.note.projectId ?? NO_PROJECT}
           onValueChange={(next) => onProjectChange(next === NO_PROJECT ? null : next)}
         >
@@ -215,10 +228,13 @@ export function NoteEditor({
         </Select>
       </div>
 
+      <NoteReview detail={detail} onTransition={onTransition} onComment={onComment} />
+
       <div className="min-h-0 flex-1 overflow-y-auto">
         {mode === 'edit' ? (
           <Textarea
             value={contentMd}
+            readOnly={locked}
             onChange={(event) => setContentMd(event.target.value)}
             onBlur={() => {
               if (dirty) void save();

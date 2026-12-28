@@ -12,12 +12,13 @@ import 'server-only';
  *     `update:shared` on a non-private note whose ACL grants it write.
  *   - No agent changes visibility or ACLs, exports or deletes.
  */
-import { and, eq, exists, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, exists, or, sql, type SQL } from 'drizzle-orm';
 
 import type { NoteScope } from '@/lib/agent-token';
 import { db } from '@/lib/db/client';
 import { noteShares, notes } from '@/lib/db/schema';
 import { forbidden } from '@/lib/domain/errors';
+import { isOwnNote, mayWrite } from '@/lib/notes/lifecycle';
 
 export type NoteViewer =
   | { type: 'human' }
@@ -81,28 +82,26 @@ export async function canWriteNote(viewer: NoteViewer, noteId: string): Promise<
   if (viewer.type === 'human') return true;
 
   const [note] = await db
-    .select({ authorType: notes.authorType, authorId: notes.authorId })
+    .select({
+      authorType: notes.authorType,
+      authorId: notes.authorId,
+      visibility: notes.visibility,
+    })
     .from(notes)
     .where(and(eq(notes.id, noteId), readableNotes(viewer)))
     .limit(1);
   if (!note) return false;
 
-  const own = note.authorType === 'agent' && note.authorId === viewer.agentId;
-  if (own && may(viewer, 'notes:update:own')) return true;
-  if (!may(viewer, 'notes:update:shared')) return false;
-
   const [share] = await db
     .select({ canWrite: noteShares.canWrite })
     .from(noteShares)
-    .innerJoin(notes, eq(notes.id, noteShares.noteId))
-    .where(
-      and(
-        eq(noteShares.noteId, noteId),
-        eq(noteShares.agentId, viewer.agentId),
-        ne(notes.visibility, 'private'),
-      ),
-    )
+    .where(and(eq(noteShares.noteId, noteId), eq(noteShares.agentId, viewer.agentId)))
     .limit(1);
 
-  return share?.canWrite === true;
+  return mayWrite({
+    own: isOwnNote(note, viewer.agentId),
+    visibility: note.visibility,
+    shareCanWrite: share?.canWrite === true,
+    scopes: viewer.scopes,
+  });
 }

@@ -298,7 +298,7 @@ detail_b="$(curl -fsS -b "$JAR" "$BASE/api/notes/$NOTE_B_ID")"
 
 # Renombrar reconstruye el grafo: el título antiguo deja de existir.
 curl -fsS -b "$JAR" -X PATCH "$BASE/api/notes/$NOTE_B_ID" -H 'Content-Type: application/json' \
-  -d '{"title":"Nota de humo B renombrada"}' > /dev/null
+  -d '{"title":"Nota de humo B renombrada","expectedRevision":1}' > /dev/null
 [ "$(curl -fsS -b "$JAR" "$BASE/api/notes/$NOTE_A_ID" | jget outgoing.0.note)" = "" ] \
   && ok "tras renombrar, el enlace queda sin destino" || bad "el enlace apunta a algo inexistente"
 [ "$(curl -fsS -b "$JAR" "$BASE/api/notes/$NOTE_B_ID" | jget backlinks.0.id)" = "" ] \
@@ -333,7 +333,7 @@ upsert_1="$(curl -fsS -b "$JAR" -X PUT "$BASE/api/notes/by-title" -H 'Content-Ty
   -d '{"title":"Nota de humo upsert","contentMd":"versión uno"}')"
 UPSERT_NOTE_ID="$(printf '%s' "$upsert_1" | jget note.id)"
 upsert_2="$(curl -fsS -b "$JAR" -X PUT "$BASE/api/notes/by-title" -H 'Content-Type: application/json' \
-  -d '{"title":"Nota de humo upsert","contentMd":"versión dos"}')"
+  -d '{"title":"Nota de humo upsert","contentMd":"versión dos","expectedRevision":1}')"
 [ "$(printf '%s' "$upsert_2" | jget created)" = "False" ] \
   && [ "$(printf '%s' "$upsert_2" | jget note.contentMd)" = "versión dos" ] \
   && ok "upsert reemplaza conservando el id" || bad "upsert no reemplazó el contenido"
@@ -469,15 +469,15 @@ segunda entrada" ] && ok "las dos entradas conviven en el cuerpo" || bad "append
   && ok "el agente lee la nota por título" || bad "by-title falló para el agente"
 
 upsert_agent="$(auth_api -X PUT "$BASE/api/v1/notes/by-title" -H 'Content-Type: application/json' \
-  -d '{"title":"Diario del agente","contentMd":"reemplazado por el agente"}')"
+  -d '{"title":"Diario del agente","contentMd":"reemplazado por el agente","expectedRevision":2}')"
 [ "$(printf '%s' "$upsert_agent" | jget created)" = "False" ] \
   && [ "$(printf '%s' "$upsert_agent" | jget note.contentMd)" = "reemplazado por el agente" ] \
   && ok "upsert por título reemplaza el cuerpo" || bad "upsert por título falló"
 
 stale="$(status -H "Authorization: Bearer $AGENT_TOKEN" -X PUT "$BASE/api/v1/notes/by-title" \
   -H 'Content-Type: application/json' \
-  -d '{"title":"Diario del agente","contentMd":"x","expectedUpdatedAt":"2020-01-01T00:00:00.000Z"}')"
-[ "$stale" = "409" ] && ok "expectedUpdatedAt obsoleto → 409" || bad "la guarda optimista devolvió $stale"
+  -d '{"title":"Diario del agente","contentMd":"x","expectedRevision":1}')"
+[ "$stale" = "409" ] && ok "expectedRevision obsoleta → 409" || bad "la guarda optimista devolvió $stale"
 
 [ "$(auth_api "$BASE/api/v1/notes?authorType=agent&limit=1" | jget notes.0.authorType)" = "agent" ] \
   && ok "el listado filtra por autor y pagina" || bad "el filtro por autor no funciona"
@@ -958,11 +958,16 @@ curl -fsS -b "$JAR" -X DELETE "$BASE/api/tasks/$PLAIN_ID" > /dev/null && ok "tar
 curl -fsS -b "$JAR" -X DELETE "$BASE/api/projects/$PROJECT_ID" > /dev/null && ok "proyecto eliminado"
 curl -fsS -b "$JAR" -X DELETE "$BASE/api/labels/$LABEL_ID" > /dev/null && ok "etiqueta eliminada"
 curl -fsS -b "$JAR" -X DELETE "$BASE/api/labels/$CAPTURED_LABEL_ID" > /dev/null && ok "etiqueta de captura eliminada"
-curl -fsS -b "$JAR" -X DELETE "$BASE/api/notes/$NOTE_A_ID" > /dev/null && ok "nota A eliminada"
-curl -fsS -b "$JAR" -X DELETE "$BASE/api/notes/$NOTE_B_ID" > /dev/null && ok "nota B eliminada"
-curl -fsS -b "$JAR" -X DELETE "$BASE/api/notes/$IMPORTED_ID" > /dev/null && ok "nota importada eliminada"
-curl -fsS -b "$JAR" -X DELETE "$BASE/api/notes/$APPEND_NOTE_ID" > /dev/null && ok "nota de append eliminada"
-curl -fsS -b "$JAR" -X DELETE "$BASE/api/notes/$UPSERT_NOTE_ID" > /dev/null && ok "nota de upsert eliminada"
+delete_note() {
+  local revision
+  revision="$(curl -fsS -b "$JAR" "$BASE/api/notes/$1" | jget note.revision)"
+  curl -fsS -b "$JAR" -X DELETE "$BASE/api/notes/$1?expectedRevision=$revision"
+}
+delete_note "$NOTE_A_ID" > /dev/null && ok "nota A eliminada"
+delete_note "$NOTE_B_ID" > /dev/null && ok "nota B eliminada"
+delete_note "$IMPORTED_ID" > /dev/null && ok "nota importada eliminada"
+delete_note "$APPEND_NOTE_ID" > /dev/null && ok "nota de append eliminada"
+delete_note "$UPSERT_NOTE_ID" > /dev/null && ok "nota de upsert eliminada"
 curl -fsS -b "$JAR" -X DELETE "$BASE/api/tasks/$FLOW_TASK_ID" > /dev/null \
   && ok "tarea del flujo eliminada (con sus aprobaciones y su run)"
 [ "$(curl -fsS -b "$JAR" "$BASE/api/approvals" | jget approvals.0.id)" = "" ] \

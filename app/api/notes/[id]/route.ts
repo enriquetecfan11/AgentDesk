@@ -2,10 +2,10 @@ import { HttpError, json, parseJson, requireApiUser, requireUuid, route } from '
 import { logActivity } from '@/lib/domain/activity';
 import {
   deleteNote,
-  DuplicateNoteTitleError,
   getNote,
   updateNote,
 } from '@/lib/domain/notes';
+import { mapNoteError } from '@/lib/api/note-errors';
 import { HUMAN_VIEWER } from '@/lib/domain/note-access';
 import { noteUpdateSchema } from '@/lib/validation';
 
@@ -36,10 +36,13 @@ export async function PATCH(request: Request, { params }: Context) {
 
     let detail;
     try {
-      detail = await updateNote(HUMAN_VIEWER, id, input);
+      detail = await updateNote(HUMAN_VIEWER, id, input, {
+        type: 'human',
+        id: user.id,
+        name: user.name,
+      });
     } catch (error) {
-      if (error instanceof DuplicateNoteTitleError) throw new HttpError(409, error.message);
-      throw error;
+      mapNoteError(error);
     }
 
     if (!detail) throw new HttpError(404, 'Nota no encontrada');
@@ -57,7 +60,7 @@ export async function PATCH(request: Request, { params }: Context) {
 }
 
 /** DELETE /api/notes/:id */
-export async function DELETE(_request: Request, { params }: Context) {
+export async function DELETE(request: Request, { params }: Context) {
   return route(async () => {
     const user = await requireApiUser();
     const id = requireUuid((await params).id, 'Nota no encontrada');
@@ -65,7 +68,15 @@ export async function DELETE(_request: Request, { params }: Context) {
     const detail = await getNote(HUMAN_VIEWER, id);
     if (!detail) throw new HttpError(404, 'Nota no encontrada');
 
-    await deleteNote(HUMAN_VIEWER, id);
+    const revision = Number(new URL(request.url).searchParams.get('expectedRevision'));
+    if (!Number.isInteger(revision) || revision < 1) {
+      throw new HttpError(422, 'Falta el parámetro expectedRevision');
+    }
+    try {
+      await deleteNote(HUMAN_VIEWER, id, revision);
+    } catch (error) {
+      mapNoteError(error);
+    }
 
     await logActivity({
       actor: { type: 'human', id: user.id, name: user.name },

@@ -4,6 +4,7 @@ import { isValidMimeType } from '@/lib/mime';
 
 import { isAgentScope, NOTE_SCOPES } from '@/lib/agent-token';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/constants';
+import { NOTE_ACTIONS } from '@/lib/notes/lifecycle';
 import { parseRecurrence } from '@/lib/recurrence';
 import { isWebhookPattern } from '@/lib/webhook';
 
@@ -191,7 +192,26 @@ export const noteTitleSchema = z.string().trim().min(1, 'El título es obligator
 
 export const noteAuthorTypeSchema = z.enum(['human', 'agent', 'system']);
 
+/** The `revision` the writer read. A stale one is refused with 409. */
+export const expectedRevisionSchema = z.number().int().min(1);
+const changeReason = z.string().trim().max(500).nullish();
+const originAuthor = z.string().trim().min(1).max(120).nullish();
+
+export const noteTransitionSchema = z.object({
+  action: z.enum(NOTE_ACTIONS),
+  expectedRevision: expectedRevisionSchema,
+  comment: z.string().trim().max(4000).nullish(),
+});
+
+export const noteSubmitSchema = z.object({ expectedRevision: expectedRevisionSchema });
+
+export const noteCommentSchema = z.object({
+  body: z.string().trim().min(1, 'El comentario está vacío').max(4000),
+});
+
 export const noteCreateSchema = z.object({
+  originAuthor,
+  reason: changeReason,
   title: noteTitleSchema,
   contentMd: z.string().max(NOTE_CONTENT_MAX).default(''),
   projectId: z.uuid().nullish(),
@@ -199,6 +219,8 @@ export const noteCreateSchema = z.object({
 });
 
 export const noteUpdateSchema = z.object({
+  expectedRevision: expectedRevisionSchema,
+  reason: changeReason,
   title: noteTitleSchema.optional(),
   contentMd: z.string().max(NOTE_CONTENT_MAX).optional(),
   projectId: z.uuid().nullish(),
@@ -218,15 +240,17 @@ export const noteAppendSchema = z.object({
   projectId: z.uuid().nullish(),
   taskId: z.uuid().nullish(),
   createIfMissing: z.boolean().default(true),
+  /** Optional: an append never overwrites. */
+  expectedRevision: expectedRevisionSchema.optional(),
+  originAuthor,
+  reason: changeReason,
 });
 
 /**
  * Create-or-replace addressed by title, which is how an agent thinks about a
  * note ("the daily log", "the deployment status") without knowing its id.
  *
- * `expectedUpdatedAt` is an optional optimistic-concurrency guard: if the note
- * changed since that timestamp the request fails with 409 instead of silently
- * overwriting a human edit.
+ * Replacing an existing note requires `expectedRevision`.
  */
 export const noteUpsertSchema = z.object({
   title: noteTitleSchema,
@@ -235,7 +259,9 @@ export const noteUpsertSchema = z.object({
   projectId: z.uuid().nullish(),
   taskId: z.uuid().nullish(),
   createIfMissing: z.boolean().default(true),
-  expectedUpdatedAt: z.iso.datetime({ offset: true }).optional(),
+  expectedRevision: expectedRevisionSchema.optional(),
+  originAuthor,
+  reason: changeReason,
 });
 
 /** Filters and paging shared by the human and the agent listings. */
@@ -286,6 +312,7 @@ export const agentGroupUpdateSchema = z.object({
 export const noteVisibilitySchema = z.enum(['private', 'shared', 'workspace']);
 
 export const noteAccessSchema = z.object({
+  expectedRevision: z.number().int().min(1),
   visibility: noteVisibilitySchema,
   shares: z
     .array(z.object({ agentId: z.uuid(), canWrite: z.boolean() }))
@@ -522,6 +549,7 @@ export type NoteListQuery = z.infer<typeof noteListQuerySchema>;
 export type NoteImportInput = z.infer<typeof noteImportSchema>;
 export type AgentGroupCreateInput = z.infer<typeof agentGroupCreateSchema>;
 export type AgentGroupUpdateInput = z.infer<typeof agentGroupUpdateSchema>;
+export type NoteTransitionInput = z.infer<typeof noteTransitionSchema>;
 export type NoteAccessInput = z.infer<typeof noteAccessSchema>;
 export type AgentCreateInput = z.infer<typeof agentCreateSchema>;
 export type AgentUpdateInput = z.infer<typeof agentUpdateSchema>;

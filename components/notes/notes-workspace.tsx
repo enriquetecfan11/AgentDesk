@@ -2,7 +2,7 @@
 
 import { Bot, Download, FilePlus2, Loader2, MoreHorizontal, Search, Upload } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { NoteEditor } from '@/components/notes/note-editor';
@@ -16,11 +16,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { api } from '@/lib/api-client';
+import { api, type ApiError } from '@/lib/api-client';
+import { NOTE_STATUS_LABELS, type NoteAction } from '@/lib/notes/lifecycle';
 import { formatTimestamp } from '@/lib/dates';
 import { noteExcerpt } from '@/lib/notes/markdown';
 import { normalizeTitle } from '@/lib/notes/wikilinks';
-import type { NoteDetailDTO, NoteListItemDTO, NoteRef, ProjectDTO } from '@/lib/types';
+import type { NoteAccessDTO, NoteDetailDTO, NoteListItemDTO, NoteRef, ProjectDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 /**
@@ -49,6 +50,12 @@ export function NotesWorkspace({
   const [importOpen, setImportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [pane, setPane] = useState<'list' | 'editor'>('list');
+  // Remounts the editor when what it shows was replaced from the server.
+  const [reloads, setReloads] = useState(0);
+  // The revision whose content each open note holds: what writes are based on.
+  const revisions = useRef(new Map<string, number>());
+  // Writes run one at a time, so the editor never conflicts with itself.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     setNotes(initialNotes);
@@ -69,6 +76,7 @@ export function NotesWorkspace({
       .get<NoteDetailDTO>(`/api/notes/${selectedId}`)
       .then((data) => {
         if (cancelled) return;
+        revisions.current.set(data.note.id, data.note.revision);
         setDetail(data);
         setPane('editor');
       })
@@ -109,39 +117,111 @@ export function NotesWorkspace({
     return index;
   }, [notes]);
 
-  const saveDraft = useCallback(
-    async (patch: { title: string; contentMd: string }) => {
-      if (!selectedId) return false;
+  const apply = useCallback((next: NoteDetailDTO) => {
+    revisions.current.set(next.note.id, next.note.revision);
+    setDetail((current) => (current?.note.id === next.note.id ? next : current));
+    setNotes((previous) =>
+      previous.map((note) => (note.id === next.note.id ? toListItem(next) : note)),
+    );
+  }, []);
 
-      try {
-        const next = await api.patch<NoteDetailDTO>(`/api/notes/${selectedId}`, patch);
-        setDetail(next);
-        setNotes((previous) =>
-          previous.map((note) =>
-            note.id === next.note.id
-              ? {
-                  ...note,
-                  title: next.note.title,
-                  excerpt: noteExcerpt(next.note.contentMd, next.note.title),
-                  authorType: next.note.authorType,
-                  authorId: next.note.authorId,
-                  authorName: next.note.authorName,
-                  projectId: next.note.projectId,
-                  project: next.project,
-                  updatedAt: next.note.updatedAt,
-                  outgoingCount: next.outgoing.length,
-                  backlinkCount: next.backlinks.length,
-                }
-              : note,
-          ),
-        );
-        return true;
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'No se pudo guardar la nota');
-        return false;
-      }
+  const enqueue = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+    const run = queue.current.then(task);
+    queue.current = run.catch(() => undefined);
+    return run;
+  }, []);
+
+  /** Re-reads a note, discarding whatever draft the editor had. */
+  const reload = useCallback(
+    async (id: string) => {
+      apply(await api.get<NoteDetailDTO>(`/api/notes/${id}`));
+      setReloads((count) => count + 1);
     },
-    [selectedId],
+    [apply],
+  );
+
+  const reportFailure = useCallback(
+    (error: unknown, id: string) => {
+      toast.error(error instanceof Error ? error.message : 'No se pudo guardar la nota', {
+        action:
+          (error as ApiError).status === 409
+            ? { label: 'Recargar', onClick: () => void reload(id) }
+            : undefined,
+      });
+    },
+    [reload],
+  );
+
+  /** Every write to the open note goes through here with its `expectedRevision`. */
+  const write = useCallback(
+    async (request: (id: string, expectedRevision: number) => Promise<NoteDetailDTO>) => {
+      if (!selectedId) return false;
+      const id = selectedId;
+
+      return enqueue(async () => {
+        try {
+          apply(await request(id, revisions.current.get(id) ?? 0));
+          return true;
+        } catch (error) {
+          reportFailure(error, id);
+          return false;
+        }
+      });
+    },
+    [selectedId, enqueue, apply, reportFailure],
+  );
+
+  const saveDraft = useCallback(
+    (patch: { title: string; contentMd: string }) =>
+      write((id, expectedRevision) =>
+        api.patch<NoteDetailDTO>(`/api/notes/${id}`, { ...patch, expectedRevision }),
+      ),
+    [write],
+  );
+
+  const transitionSelected = useCallback(
+    (action: NoteAction, comment: string) =>
+      write((id, expectedRevision) =>
+        api.post<NoteDetailDTO>(`/api/notes/${id}/transitions`, {
+          action,
+          comment: comment || null,
+          expectedRevision,
+        }),
+      ),
+    [write],
+  );
+
+  const changeAccess = useCallback(
+    (access: Omit<NoteAccessDTO, 'revision'>) =>
+      write(async (id, expectedRevision) => {
+        await api.put(`/api/notes/${id}/access`, { ...access, expectedRevision });
+        return api.get<NoteDetailDTO>(`/api/notes/${id}`);
+      }),
+    [write],
+  );
+
+  const commentSelected = useCallback(
+    async (body: string) => {
+      if (!detail) return false;
+      const { id, title, contentMd } = detail.note;
+
+      return enqueue(async () => {
+        try {
+          const next = await api.post<NoteDetailDTO>(`/api/notes/${id}/reviews`, { body });
+          apply(next);
+          // A comment is not guarded by revision: if someone else changed the
+          // text meanwhile, show theirs instead of saving over it.
+          if (next.note.title !== title || next.note.contentMd !== contentMd) {
+            setReloads((count) => count + 1);
+          }
+          return true;
+        } catch (error) {
+          reportFailure(error, id);
+          return false;
+        }
+      });
+    },
+    [detail, enqueue, apply, reportFailure],
   );
 
   const createNote = useCallback(
@@ -155,6 +235,7 @@ export function NotesWorkspace({
         });
 
         setNotes((previous) => [toListItem(created), ...previous]);
+        revisions.current.set(created.note.id, created.note.revision);
         setSelectedId(created.note.id);
         setDetail(created);
         setPane('editor');
@@ -175,7 +256,9 @@ export function NotesWorkspace({
     const remaining = notes.filter((note) => note.id !== id);
 
     try {
-      await api.del(`/api/notes/${id}`);
+      await enqueue(() =>
+        api.del(`/api/notes/${id}?expectedRevision=${revisions.current.get(id) ?? 0}`),
+      );
       toast.success('Nota eliminada');
 
       setNotes(remaining);
@@ -184,29 +267,16 @@ export function NotesWorkspace({
       setPane('list');
       router.refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se pudo eliminar la nota');
+      reportFailure(error, id);
     }
-  }, [detail, notes, router]);
+  }, [detail, notes, router, enqueue, reportFailure]);
 
   const changeProject = useCallback(
-    async (projectId: string | null) => {
-      if (!selectedId) return;
-
-      try {
-        const next = await api.patch<NoteDetailDTO>(`/api/notes/${selectedId}`, { projectId });
-        setDetail(next);
-        setNotes((previous) =>
-          previous.map((note) =>
-            note.id === next.note.id
-              ? { ...note, projectId: next.note.projectId, project: next.project }
-              : note,
-          ),
-        );
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'No se pudo cambiar el proyecto');
-      }
-    },
-    [selectedId],
+    (projectId: string | null) =>
+      write((id, expectedRevision) =>
+        api.patch<NoteDetailDTO>(`/api/notes/${id}`, { projectId, expectedRevision }),
+      ),
+    [write],
   );
 
   async function exportVault() {
@@ -363,6 +433,7 @@ export function NotesWorkspace({
                     )}
                     <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
                       <span>{formatTimestamp(note.updatedAt)}</span>
+                      {note.status !== 'draft' && <span>{NOTE_STATUS_LABELS[note.status]}</span>}
                       {note.authorType === 'agent' && (
                         <span className="inline-flex min-w-0 items-center gap-0.5 text-primary/80">
                           <Bot className="size-3 shrink-0" aria-hidden />
@@ -393,7 +464,7 @@ export function NotesWorkspace({
           </div>
         ) : detail ? (
           <NoteEditor
-            key={detail.note.id}
+            key={`${detail.note.id}:${reloads}`}
             detail={detail}
             projects={projects}
             noteIndex={noteIndex}
@@ -403,6 +474,9 @@ export function NotesWorkspace({
             onCreateNote={(title) => void createNote(title)}
             onProjectChange={(projectId) => void changeProject(projectId)}
             onBack={() => setPane('list')}
+            onTransition={transitionSelected}
+            onComment={commentSelected}
+            onAccessChange={changeAccess}
           />
         ) : (
           <EmptyPane
@@ -474,6 +548,8 @@ function EmptyPane({
 function toListItem(detail: NoteDetailDTO): NoteListItemDTO {
   return {
     id: detail.note.id,
+    status: detail.note.status,
+    revision: detail.note.revision,
     title: detail.note.title,
     excerpt: noteExcerpt(detail.note.contentMd, detail.note.title),
     authorType: detail.note.authorType,

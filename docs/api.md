@@ -25,6 +25,9 @@ Los endpoints de la izquierda exigen **sesión de usuario** (cookie `ad_session`
 | `GET` | `/api/search?q=` | Tareas y proyectos para la paleta (mínimo 2 caracteres) |
 | `GET` `POST` | `/api/notes` | Listar / crear notas (`?q=`, `?projectId=`, `?authorType=`, `?authorId=`, `?limit=`, `?offset=`) |
 | `GET` `PATCH` `DELETE` | `/api/notes/:id` | Nota con sus backlinks y enlaces salientes |
+| `POST` | `/api/notes/:id/transitions` | Revisar, aprobar, pedir cambios, archivar, descartar, restaurar |
+| `POST` | `/api/notes/:id/reviews` | Comentario de revisión |
+| `GET` | `/api/notes/:id/versions` | Historial de versiones |
 | `GET` `PUT` | `/api/notes/by-title` | Leer por título (`?title=`) o crear/reemplazar sin conocer el id |
 | `POST` | `/api/notes/append` | Añadir Markdown al final; crea la nota si no existe |
 | `POST` | `/api/notes/import` | Importar varios `.md` (`{ files: [{ name, content }], overwrite }`) |
@@ -214,7 +217,7 @@ en la siguiente petición, sin caché de por medio.
 | `notes:read:own` / `:shared` / `:all` | Leer las propias / compartidas y workspace / todas |
 | `notes:create` | Crear notas (nacen privadas) |
 | `notes:update:own` / `:shared` | Modificar las propias / las compartidas con escritura |
-| `notes:submit` / `notes:history` | Reservados: aún no hay operaciones |
+| `notes:submit` / `notes:history` | Enviar a revisión / leer versiones de notas legibles |
 | `projects:read` / `projects:write` | Leer / crear proyectos |
 | `delegations:read` / `delegations:write` | Ver la cola / aceptar y cerrar delegaciones |
 | `runs:read` / `runs:write` | Leer / abrir runs, escribir logs y adjuntar artefactos |
@@ -232,6 +235,17 @@ Los scopes `notes:*` de un token nunca superan los **permisos de notas** del age
 ninguno por defecto). Una nota es **privada**, **compartida** (ACL por agente, lectura o
 escritura) o **workspace**. `notes:read:all` lee todas, privadas incluidas. Los agentes no cambian
 permisos ni visibilidad, ni exportan o borran notas.
+
+### Ciclo de vida y versiones
+
+`draft` → `pending_review` → `in_review` → `approved`, con `changes_requested`, `archived` y
+`discarded`. Un agente solo edita en `draft` o `changes_requested` y solo puede enviar a revisión
+(`POST /api/v1/notes/:id/submit`). El resto lo decide una persona. La aprobación vale para una
+versión y se anula si cambia el título o el contenido.
+
+Toda escritura que reemplaza exige `expectedRevision` (la `revision` leída); si está atrasada,
+`409`. `append` la admite como opcional. `originAuthor` declara el origen de una nota delegada y
+no concede permisos. Historial: `GET /api/v1/notes/:id/versions`.
 
 Si falta un scope, la respuesta es `403` con el nombre del scope que falta, no un `404`. Un token
 inválido, revocado o caducado devuelve `401`.
@@ -417,6 +431,8 @@ en un segundo provoca un render, no cincuenta.
 | `GET` `POST` | `/api/v1/notes` | `notes:read:*` / `notes:create` |
 | `GET` `PUT` | `/api/v1/notes/by-title` | `notes:read:*` / `notes:create` o `notes:update:*` |
 | `POST` | `/api/v1/notes/append` | `notes:create` o `notes:update:*` |
+| `POST` | `/api/v1/notes/:id/submit` | `notes:submit` |
+| `GET` | `/api/v1/notes/:id/versions` | `notes:history` |
 | `GET` `PATCH` | `/api/v1/notes/:id` | `notes:read:*` / `notes:update:*` |
 | `GET` `POST` | `/api/v1/delegations` | `delegations:read` / `delegations:write` |
 | `GET` `PATCH` | `/api/v1/delegations/:id` | `delegations:read` / `delegations:write` |
