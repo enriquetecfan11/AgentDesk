@@ -43,7 +43,7 @@ export function humanPaths(): Record<string, Record<string, Json>> {
     ['notes', 'note', 'Note', v.noteCreateSchema, v.noteUpdateSchema],
     ['agents', 'agent', 'Agent', v.agentCreateSchema, v.agentUpdateSchema],
   ] as const) {
-    const parameters = resource === 'tasks' ? taskQueries : resource === 'projects' ? query('includeArchived') : resource === 'notes' ? query('q', 'projectId', 'authorType', 'authorId', 'limit', 'offset') : query('archived');
+    const parameters = resource === 'tasks' ? taskQueries : resource === 'projects' ? query('includeArchived') : resource === 'notes' ? query('q', 'projectId', 'authorType', 'authorId', 'status', 'review', 'folderId', 'category', 'tag', 'groupId', 'limit', 'offset') : query('archived');
     add(`/api/${resource}`, 'get', `Lista de ${resource}`, { schema: resource === 'notes' ? list(resource, 'NoteListItem') : list(resource, model), parameters });
     add(`/api/${resource}`, 'post', `Crear ${singular}`, { body: create, schema: envelope(singular, model), status: 201 });
     // Detail responses may include additional related entities (subtasks, links, tokens…).
@@ -77,6 +77,13 @@ export function humanPaths(): Record<string, Record<string, Json>> {
   add('/api/notes/{id}/transitions', 'post', 'Revisar, archivar, descartar o restaurar', { body: v.noteTransitionSchema });
   add('/api/notes/{id}/reviews', 'post', 'Comentario de revisión para el agente', { body: v.noteCommentSchema, status: 201 });
   add('/api/notes/{id}/versions', 'get', 'Historial de versiones');
+  add('/api/notes/overview', 'get', 'Recuento por estado y títulos de las notas');
+  add('/api/notes/organization', 'get', 'Carpetas, categorías, etiquetas y plantillas');
+  const kind = { name: 'kind', in: 'path', required: true, schema: { type: 'string', enum: ['folders', 'categories', 'tags', 'templates'] } };
+  add('/api/notes/organization/{kind}', 'post', 'Crear carpeta, categoría, etiqueta o plantilla', { parameters: [kind], status: 201 });
+  add('/api/notes/organization/{kind}/{id}', 'get', 'Contenido de una plantilla', { parameters: [kind] });
+  add('/api/notes/organization/{kind}/{id}', 'patch', 'Editar un elemento', { parameters: [kind] });
+  add('/api/notes/organization/{kind}/{id}', 'delete', 'Eliminar un elemento', { parameters: [kind], status: 204 });
   add('/api/delegations', 'get', 'Lista de delegaciones', { parameters: query('agentId', 'taskId', 'status'), schema: list('delegations', 'Delegation') });
   add('/api/delegations', 'post', 'Crear delegación', { body: v.delegationCreateSchema, status: 201, schema: envelope('delegation', 'Delegation') });
   add('/api/delegations/{id}', 'get', 'Detalle de delegación', { schema: envelope('delegation', 'Delegation') });

@@ -1,22 +1,38 @@
 import { NotesWorkspace } from '@/components/notes/notes-workspace';
+import { listAgentGroups } from '@/lib/domain/agent-groups';
+import { listAgents } from '@/lib/domain/agents';
 import { HUMAN_VIEWER } from '@/lib/domain/note-access';
-import { listNotes } from '@/lib/domain/notes';
+import { listOrganization } from '@/lib/domain/note-organization';
+import { countByStatus, listNotesPage, listNoteTitles } from '@/lib/domain/notes';
 import { listProjects } from '@/lib/domain/projects';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * Notas: markdown con enlaces `[[entre notas]]` y backlinks.
- *
- * El listado se carga completo en el servidor (son notas personales, no miles)
- * para que la búsqueda del panel y la resolución de enlaces sean instantáneas.
+ * Notas: the knowledge hub. The first page comes with the document; filtering
+ * and search are asked to the server from there on.
  */
 export default async function NotesPage() {
-  const [notes, projects] = await Promise.all([listNotes(HUMAN_VIEWER), listProjects()]);
+  const [page, counts, titles, organization, projects, agents, groups] = await Promise.all([
+    listNotesPage(HUMAN_VIEWER),
+    countByStatus(HUMAN_VIEWER),
+    listNoteTitles(HUMAN_VIEWER),
+    listOrganization(HUMAN_VIEWER),
+    listProjects(),
+    listAgents(),
+    listAgentGroups(),
+  ]);
 
   return (
     <div className="h-full">
-      <NotesWorkspace initialNotes={notes} projects={projects} />
+      <NotesWorkspace
+        initialPage={page}
+        initialOverview={{ counts, titles }}
+        initialOrganization={organization}
+        projects={projects}
+        agents={agents}
+        groups={groups}
+      />
     </div>
   );
 }

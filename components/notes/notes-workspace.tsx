@@ -1,12 +1,24 @@
 'use client';
 
-import { Bot, Download, FilePlus2, Loader2, MoreHorizontal, Search, Upload } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import {
+  Bot,
+  Download,
+  FilePlus2,
+  Filter,
+  Loader2,
+  MoreHorizontal,
+  Search,
+  Upload,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import { NoteEditor } from '@/components/notes/note-editor';
+import { NoteDetails, type MetadataPatch } from '@/components/notes/note-details';
+import { draftKey, NoteEditor, type DraftBase } from '@/components/notes/note-editor';
+import { filterParams, NoteFilters, type Filters } from '@/components/notes/note-filters';
 import { NoteImportDialog, type ImportSummary } from '@/components/notes/note-import-dialog';
+import { OrganizationDialog } from '@/components/notes/organization-dialog';
+import { Panel, useWideScreen } from '@/components/notes/panel';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -17,53 +29,125 @@ import {
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, type ApiError } from '@/lib/api-client';
-import { NOTE_STATUS_LABELS, type NoteAction } from '@/lib/notes/lifecycle';
 import { formatTimestamp } from '@/lib/dates';
-import { noteExcerpt } from '@/lib/notes/markdown';
+import { NOTE_STATUS_LABELS, type NoteAction } from '@/lib/notes/lifecycle';
 import { normalizeTitle } from '@/lib/notes/wikilinks';
-import type { NoteAccessDTO, NoteDetailDTO, NoteListItemDTO, NoteRef, ProjectDTO } from '@/lib/types';
+import type {
+  AgentDTO,
+  AgentGroupDTO,
+  NoteAccessDTO,
+  NoteDetailDTO,
+  NoteListItemDTO,
+  NoteOrganizationDTO,
+  NoteRef,
+  ProjectDTO,
+} from '@/lib/types';
 import { cn } from '@/lib/utils';
 
+type ListPage = { notes: NoteListItemDTO[]; total: number; nextOffset: number | null };
+type Overview = { counts: Record<string, number>; titles: NoteRef[] };
+
+const PAGE = 100;
+
 /**
- * The notes section.
+ * The knowledge hub: filters, list, note and its details.
  *
- * Two panes on a wide screen, one at a time on a phone. The list and the open
- * note are kept in sync by hand: the editor writes, the list reflects, and the
- * server stays the source of truth for anything that touches other notes
- * (renames rebuild the link graph, so those answers must come back from the API).
+ * Lists and counts are always asked to the server, so filtering and search see
+ * the whole vault. Writes to a note run one at a time on the revision last
+ * received for it.
  */
 export function NotesWorkspace({
-  initialNotes,
+  initialPage,
+  initialOverview,
+  initialOrganization,
   projects,
+  agents,
+  groups,
 }: {
-  initialNotes: NoteListItemDTO[];
+  initialPage: ListPage;
+  initialOverview: Overview;
+  initialOrganization: NoteOrganizationDTO;
   projects: ProjectDTO[];
+  agents: AgentDTO[];
+  groups: AgentGroupDTO[];
 }) {
-  const router = useRouter();
-
-  const [notes, setNotes] = useState(initialNotes);
-  const [selectedId, setSelectedId] = useState<string | null>(initialNotes[0]?.id ?? null);
+  const wide = useWideScreen();
+  const [page, setPage] = useState(initialPage);
+  const [overview, setOverview] = useState(initialOverview);
+  const [organization, setOrganization] = useState(initialOrganization);
+  const [filters, setFilters] = useState<Filters>({});
+  const [query, setQuery] = useState('');
+  const [listState, setListState] = useState<'ready' | 'loading' | 'error'>('ready');
+  const [selectedId, setSelectedId] = useState<string | null>(initialPage.notes[0]?.id ?? null);
   const [detail, setDetail] = useState<NoteDetailDTO | null>(null);
   const [loading, setLoading] = useState(false);
-  const [query, setQuery] = useState('');
-  const [authorFilter, setAuthorFilter] = useState<'all' | 'human' | 'agent'>('all');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
+  const [organizing, setOrganizing] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [pane, setPane] = useState<'list' | 'editor'>('list');
-  // Remounts the editor when what it shows was replaced from the server.
-  const [reloads, setReloads] = useState(0);
-  // The revision whose content each open note holds: what writes are based on.
-  const revisions = useRef(new Map<string, number>());
+  // The last state received of each note: what writes are based on.
+  const known = useRef(new Map<string, NoteDetailDTO['note']>());
   // Writes run one at a time, so the editor never conflicts with itself.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const listRequest = useRef(0);
+  const params = filterParams(filters, query).toString();
 
+  const loadList = useCallback(
+    async (offset = 0) => {
+      const request = ++listRequest.current;
+      setListState('loading');
+      try {
+        const next = await api.get<ListPage>(
+          `/api/notes?${params}${params ? '&' : ''}limit=${PAGE}&offset=${offset}`,
+        );
+        if (request !== listRequest.current) return;
+        setPage((current) =>
+          offset === 0 ? next : { ...next, notes: [...current.notes, ...next.notes] },
+        );
+        setListState('ready');
+      } catch {
+        if (request === listRequest.current) setListState('error');
+      }
+    },
+    [params],
+  );
+
+  // The first page came with the document.
+  const firstList = useRef(true);
   useEffect(() => {
-    setNotes(initialNotes);
-  }, [initialNotes]);
+    if (firstList.current) {
+      firstList.current = false;
+      return;
+    }
+    const timer = setTimeout(() => void loadList(), 250);
+    return () => clearTimeout(timer);
+  }, [loadList]);
+
+  const loadOverview = useCallback(async () => {
+    try {
+      setOverview(await api.get<Overview>('/api/notes/overview'));
+    } catch {
+      // The counters stay as they were; the list reports its own failures.
+    }
+  }, []);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([loadList(), loadOverview()]);
+  }, [loadList, loadOverview]);
+
+  const apply = useCallback((next: NoteDetailDTO) => {
+    known.current.set(next.note.id, next.note);
+    setDetail((current) => (current?.note.id === next.note.id ? next : current));
+  }, []);
 
   // The detail of a note is always fetched fresh: backlinks depend on every
   // other note in the vault.
   useEffect(() => {
+    setLoadError(null);
     if (!selectedId) {
       setDetail(null);
       return;
@@ -76,14 +160,13 @@ export function NotesWorkspace({
       .get<NoteDetailDTO>(`/api/notes/${selectedId}`)
       .then((data) => {
         if (cancelled) return;
-        revisions.current.set(data.note.id, data.note.revision);
+        known.current.set(data.note.id, data.note);
         setDetail(data);
-        setPane('editor');
       })
       .catch((error) => {
         if (cancelled) return;
         setDetail(null);
-        toast.error(error instanceof Error ? error.message : 'No se pudo abrir la nota');
+        setLoadError(error instanceof Error ? error.message : 'No se pudo abrir la nota');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -92,38 +175,21 @@ export function NotesWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [selectedId]);
+  }, [selectedId, attempt]);
 
-  const filtered = useMemo(() => {
-    const needle = normalizeTitle(query);
-
-    return notes.filter((note) => {
-      if (authorFilter !== 'all' && note.authorType !== authorFilter) return false;
-      if (needle.length === 0) return true;
-
-      return (
-        normalizeTitle(note.title).includes(needle) ||
-        normalizeTitle(note.excerpt).includes(needle)
-      );
-    });
-  }, [notes, query, authorFilter]);
+  const open = useCallback((id: string) => {
+    setSelectedId(id);
+    setPane('editor');
+  }, []);
 
   const noteIndex = useMemo(() => {
     const index = new Map<string, NoteRef>();
-    for (const note of notes) {
+    for (const note of overview.titles) {
       const key = normalizeTitle(note.title);
-      if (key.length > 0 && !index.has(key)) index.set(key, { id: note.id, title: note.title });
+      if (key.length > 0 && !index.has(key)) index.set(key, note);
     }
     return index;
-  }, [notes]);
-
-  const apply = useCallback((next: NoteDetailDTO) => {
-    revisions.current.set(next.note.id, next.note.revision);
-    setDetail((current) => (current?.note.id === next.note.id ? next : current));
-    setNotes((previous) =>
-      previous.map((note) => (note.id === next.note.id ? toListItem(next) : note)),
-    );
-  }, []);
+  }, [overview.titles]);
 
   const enqueue = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
     const run = queue.current.then(task);
@@ -131,28 +197,10 @@ export function NotesWorkspace({
     return run;
   }, []);
 
-  /** Re-reads a note, discarding whatever draft the editor had. */
-  const reload = useCallback(
-    async (id: string) => {
-      apply(await api.get<NoteDetailDTO>(`/api/notes/${id}`));
-      setReloads((count) => count + 1);
-    },
-    [apply],
-  );
+  const reportFailure = (error: unknown) =>
+    toast.error(error instanceof Error ? error.message : 'No se pudo guardar la nota');
 
-  const reportFailure = useCallback(
-    (error: unknown, id: string) => {
-      toast.error(error instanceof Error ? error.message : 'No se pudo guardar la nota', {
-        action:
-          (error as ApiError).status === 409
-            ? { label: 'Recargar', onClick: () => void reload(id) }
-            : undefined,
-      });
-    },
-    [reload],
-  );
-
-  /** Every write to the open note goes through here with its `expectedRevision`. */
+  /** A change that is not the text: state, metadata, access. */
   const write = useCallback(
     async (request: (id: string, expectedRevision: number) => Promise<NoteDetailDTO>) => {
       if (!selectedId) return false;
@@ -160,23 +208,64 @@ export function NotesWorkspace({
 
       return enqueue(async () => {
         try {
-          apply(await request(id, revisions.current.get(id) ?? 0));
+          apply(await request(id, known.current.get(id)?.revision ?? 0));
+          void refresh();
           return true;
         } catch (error) {
-          reportFailure(error, id);
+          reportFailure(error);
+          // Show what is there now, so the retry is made on it.
+          if ((error as ApiError).status === 409) {
+            await api
+              .get<NoteDetailDTO>(`/api/notes/${id}`)
+              .then(apply)
+              .catch(() => undefined);
+          }
           return false;
         }
       });
     },
-    [selectedId, enqueue, apply, reportFailure],
+    [selectedId, enqueue, apply, refresh],
   );
 
   const saveDraft = useCallback(
-    (patch: { title: string; contentMd: string }) =>
-      write((id, expectedRevision) =>
-        api.patch<NoteDetailDTO>(`/api/notes/${id}`, { ...patch, expectedRevision }),
-      ),
-    [write],
+    (id: string, patch: { title: string; contentMd: string }, base: DraftBase) =>
+      enqueue(async () => {
+        const current = known.current.get(id);
+        // Changes to anything but the text do not conflict with a draft.
+        const expected =
+          current && current.title === base.title && current.contentMd === base.contentMd
+            ? current.revision
+            : base.revision;
+        const send = (expectedRevision: number) =>
+          api.patch<NoteDetailDTO>(`/api/notes/${id}`, { ...patch, expectedRevision });
+        const saved = (next: NoteDetailDTO) => {
+          apply(next);
+          void refresh();
+          return true;
+        };
+
+        try {
+          return saved(await send(expected));
+        } catch (error) {
+          if ((error as ApiError).status !== 409) {
+            reportFailure(error);
+            return false;
+          }
+          try {
+            const fresh = await api.get<NoteDetailDTO>(`/api/notes/${id}`);
+            apply(fresh);
+            const { note } = fresh;
+            const sameText = note.title === base.title && note.contentMd === base.contentMd;
+            if (sameText && note.revision !== expected) return saved(await send(note.revision));
+            // A real conflict shows itself in the editor; anything else is told.
+            if (sameText) reportFailure(error);
+          } catch (again) {
+            reportFailure(again);
+          }
+          return false;
+        }
+      }),
+    [enqueue, apply, refresh],
   );
 
   const transitionSelected = useCallback(
@@ -200,84 +289,88 @@ export function NotesWorkspace({
     [write],
   );
 
+  const reloadOrganization = useCallback(async () => {
+    setOrganization(await api.get<NoteOrganizationDTO>('/api/notes/organization'));
+    void refresh();
+    setAttempt((count) => count + 1);
+  }, [refresh]);
+
+  const changeMetadata = useCallback(
+    async (patch: MetadataPatch) => {
+      const ok = await write((id, expectedRevision) =>
+        api.patch<NoteDetailDTO>(`/api/notes/${id}`, { ...patch, expectedRevision }),
+      );
+      // A tag may have been created on the way.
+      if (ok && patch.tags) {
+        api
+          .get<NoteOrganizationDTO>('/api/notes/organization')
+          .then(setOrganization)
+          .catch(() => undefined);
+      }
+      return ok;
+    },
+    [write],
+  );
+
   const commentSelected = useCallback(
     async (body: string) => {
       if (!detail) return false;
-      const { id, title, contentMd } = detail.note;
+      const { id } = detail.note;
 
       return enqueue(async () => {
         try {
-          const next = await api.post<NoteDetailDTO>(`/api/notes/${id}/reviews`, { body });
-          apply(next);
-          // A comment is not guarded by revision: if someone else changed the
-          // text meanwhile, show theirs instead of saving over it.
-          if (next.note.title !== title || next.note.contentMd !== contentMd) {
-            setReloads((count) => count + 1);
-          }
+          apply(await api.post<NoteDetailDTO>(`/api/notes/${id}/reviews`, { body }));
           return true;
         } catch (error) {
-          reportFailure(error, id);
+          reportFailure(error);
           return false;
         }
       });
     },
-    [detail, enqueue, apply, reportFailure],
+    [detail, enqueue, apply],
   );
 
   const createNote = useCallback(
-    async (title?: string) => {
-      const requested = (title ?? untitledName(notes)).trim();
-
+    async (title?: string, template?: string) => {
       try {
         const created = await api.post<NoteDetailDTO>('/api/notes', {
-          title: requested,
+          title: (title ?? untitledName(overview.titles)).trim(),
           contentMd: '',
+          template,
+          // A note started while filtering lands where one is looking.
+          folderId: filters.folderId,
+          category: template ? undefined : filters.category,
         });
 
-        setNotes((previous) => [toListItem(created), ...previous]);
-        revisions.current.set(created.note.id, created.note.revision);
-        setSelectedId(created.note.id);
-        setDetail(created);
-        setPane('editor');
-        router.refresh();
-        return created;
+        known.current.set(created.note.id, created.note);
+        open(created.note.id);
+        void refresh();
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'No se pudo crear la nota');
-        return null;
       }
     },
-    [notes, router],
+    [overview.titles, filters.folderId, filters.category, open, refresh],
   );
 
   const deleteSelected = useCallback(async () => {
     if (!detail) return;
-
     const id = detail.note.id;
-    const remaining = notes.filter((note) => note.id !== id);
 
     try {
       await enqueue(() =>
-        api.del(`/api/notes/${id}?expectedRevision=${revisions.current.get(id) ?? 0}`),
+        api.del(`/api/notes/${id}?expectedRevision=${known.current.get(id)?.revision ?? 0}`),
       );
+      window.localStorage.removeItem(draftKey(id));
       toast.success('Nota eliminada');
-
-      setNotes(remaining);
-      setSelectedId(remaining[0]?.id ?? null);
+      setSelectedId(page.notes.find((note) => note.id !== id)?.id ?? null);
       setDetail(null);
       setPane('list');
-      router.refresh();
+      void refresh();
     } catch (error) {
-      reportFailure(error, id);
+      reportFailure(error);
+      setAttempt((count) => count + 1);
     }
-  }, [detail, notes, router, enqueue, reportFailure]);
-
-  const changeProject = useCallback(
-    (projectId: string | null) =>
-      write((id, expectedRevision) =>
-        api.patch<NoteDetailDTO>(`/api/notes/${id}`, { projectId, expectedRevision }),
-      ),
-    [write],
-  );
+  }, [detail, page.notes, enqueue, refresh]);
 
   async function exportVault() {
     setExporting(true);
@@ -307,18 +400,56 @@ export function NotesWorkspace({
     const parts = [`${summary.created} nuevas`, `${summary.updated} actualizadas`];
     if (summary.skipped > 0) parts.push(`${summary.skipped} omitidas`);
     toast.success(`Importación terminada: ${parts.join(', ')}`);
-    router.refresh();
+    void refresh();
+    setAttempt((count) => count + 1);
   }
+
+  const filtering = params.length > 0;
+  const empty = Object.values(overview.counts).every((count) => count === 0);
+  const folderNames = new Map(organization.folders.map((folder) => [folder.id, folder.path]));
+  // The one on screen may still be the previous selection.
+  const shown = detail && detail.note.id === selectedId ? detail : null;
 
   return (
     <div className="flex h-full">
-      <aside
-        className={cn(
-          'flex w-full min-w-0 flex-col overflow-hidden border-r border-border sm:w-72 sm:shrink-0',
-          pane === 'editor' && 'hidden sm:flex',
-        )}
+      <Panel
+        id="note-filters"
+        label="filtros"
+        side="left"
+        initialWidth={208}
+        min={170}
+        max={340}
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
       >
+        <NoteFilters
+          filters={filters}
+          counts={overview.counts}
+          organization={organization}
+          agents={agents}
+          groups={groups}
+          onChange={setFilters}
+          onOrganize={() => {
+            setFiltersOpen(false);
+            setOrganizing(true);
+          }}
+        />
+      </Panel>
+
+      <ListColumn hidden={pane === 'editor'}>
         <div className="flex items-center gap-1.5 border-b border-border px-2 py-2">
+          {!wide && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 shrink-0"
+              onClick={() => setFiltersOpen(true)}
+              aria-label="Filtros"
+              title="Filtros"
+            >
+              <Filter className="size-4" />
+            </Button>
+          )}
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -330,15 +461,24 @@ export function NotesWorkspace({
             />
           </div>
 
-          <Button
-            size="icon"
-            className="size-9 shrink-0"
-            onClick={() => void createNote()}
-            aria-label="Nueva nota"
-            title="Nueva nota"
-          >
-            <FilePlus2 className="size-4" />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon" className="size-9 shrink-0" aria-label="Nueva nota" title="Nueva nota">
+                <FilePlus2 className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-80 w-52 overflow-y-auto">
+              <DropdownMenuItem onSelect={() => void createNote()}>Nota en blanco</DropdownMenuItem>
+              {organization.templates.map((template) => (
+                <DropdownMenuItem
+                  key={template.id}
+                  onSelect={() => void createNote(undefined, template.id)}
+                >
+                  Plantilla: {template.name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -372,53 +512,41 @@ export function NotesWorkspace({
           </DropdownMenu>
         </div>
 
-        <div className="flex items-center gap-2 border-b border-border px-2 py-1.5">
-          <div
-            className="grid min-w-0 flex-1 grid-cols-3 gap-0.5 rounded-md border border-border/60 bg-muted/30 p-0.5"
-            role="group"
-            aria-label="Filtrar notas por autor"
-          >
-            {(
-              [
-                { value: 'all', label: 'Todas' },
-                { value: 'human', label: 'Mías' },
-                { value: 'agent', label: 'Agentes' },
-              ] as const
-            ).map((option) => (
-              <Button
-                key={option.value}
-                variant={authorFilter === option.value ? 'secondary' : 'ghost'}
-                size="sm"
-                className={cn(
-                  'h-6 w-full px-1 text-[11px]',
-                  authorFilter === option.value && 'shadow-sm',
-                )}
-                aria-pressed={authorFilter === option.value}
-                onClick={() => setAuthorFilter(option.value)}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </div>
-
-          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-            {filtered.length}
-            {filtered.length !== notes.length && `/${notes.length}`}
-          </span>
+        <div
+          role="status"
+          className="flex items-center justify-between border-b border-border px-3 py-1 text-[11px] text-muted-foreground"
+        >
+          <span>{page.total === 1 ? '1 nota' : `${page.total} notas`}</span>
+          {listState === 'loading' && <Loader2 className="size-3 animate-spin" aria-label="Cargando" />}
         </div>
 
+        {listState === 'error' && (
+          <div role="alert" className="border-b border-border px-3 py-2 text-xs text-destructive">
+            No se pudo cargar la lista.{' '}
+            <button type="button" className="underline" onClick={() => void loadList()}>
+              Reintentar
+            </button>
+          </div>
+        )}
+
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          {filtered.length === 0 ? (
+          {page.notes.length === 0 ? (
             <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-              {notes.length === 0 ? 'Todavía no hay notas.' : 'Ninguna nota coincide.'}
+              {listState === 'loading'
+                ? 'Cargando…'
+                : filtering
+                  ? filters.view === 'review'
+                    ? 'No hay nada esperando revisión.'
+                    : 'Ninguna nota coincide. Cambia o limpia los filtros.'
+                  : 'Todavía no hay notas.'}
             </p>
           ) : (
             <ul>
-              {filtered.map((note) => (
+              {page.notes.map((note) => (
                 <li key={note.id}>
                   <button
                     type="button"
-                    onClick={() => setSelectedId(note.id)}
+                    onClick={() => open(note.id)}
                     aria-current={note.id === selectedId}
                     className={cn(
                       'flex w-full flex-col gap-0.5 border-b border-border/60 px-3 py-2 text-left',
@@ -432,76 +560,163 @@ export function NotesWorkspace({
                       <span className="truncate text-xs text-muted-foreground">{note.excerpt}</span>
                     )}
                     <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                      <span>{formatTimestamp(note.updatedAt)}</span>
-                      {note.status !== 'draft' && <span>{NOTE_STATUS_LABELS[note.status]}</span>}
-                      {note.authorType === 'agent' && (
-                        <span className="inline-flex min-w-0 items-center gap-0.5 text-primary/80">
-                          <Bot className="size-3 shrink-0" aria-hidden />
-                          <span className="truncate">{note.authorName}</span>
-                        </span>
-                      )}
-                      {note.backlinkCount > 0 && <span>{note.backlinkCount} enlaces</span>}
-                      {note.project && <span className="truncate">{note.project.name}</span>}
+                      <span className="inline-flex min-w-0 items-center gap-0.5">
+                        {note.authorType === 'agent' && <Bot className="size-3 shrink-0" aria-hidden />}
+                        <span className="truncate">{note.authorName}</span>
+                      </span>
+                      <span className="shrink-0">{NOTE_STATUS_LABELS[note.status]}</span>
+                      <span className="shrink-0">v{note.version}</span>
+                      <span className="shrink-0">{formatTimestamp(note.updatedAt)}</span>
                     </span>
+                    {(note.category || note.folderId || note.tags.length > 0) && (
+                      <span className="truncate text-[11px] text-muted-foreground">
+                        {[
+                          note.folderId && folderNames.get(note.folderId),
+                          note.category?.name,
+                          ...note.tags.map((tag) => `#${tag}`),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
                   </button>
                 </li>
               ))}
             </ul>
           )}
+          {page.nextOffset !== null && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full text-xs"
+              disabled={listState === 'loading'}
+              onClick={() => void loadList(page.nextOffset!)}
+            >
+              Cargar más
+            </Button>
+          )}
         </div>
-      </aside>
+      </ListColumn>
 
       <section
         className={cn('min-w-0 flex-1', pane === 'list' && 'hidden sm:block')}
         aria-label="Nota"
       >
-        {loading ? (
-          <div className="space-y-3 p-4">
+        {shown ? (
+          <NoteEditor
+            key={shown.note.id}
+            detail={shown}
+            noteIndex={noteIndex}
+            onSaveDraft={(patch, base) => saveDraft(shown.note.id, patch, base)}
+            onDelete={() => void deleteSelected()}
+            onOpenNote={open}
+            onCreateNote={(title) => void createNote(title)}
+            onBack={() => setPane('list')}
+            onTransition={transitionSelected}
+            onShowDetails={wide ? undefined : () => setDetailsOpen(true)}
+          />
+        ) : loading ? (
+          <div className="space-y-3 p-4" aria-label="Cargando nota">
             <Skeleton className="h-7 w-1/2" />
             <Skeleton className="h-4 w-3/4" />
             <Skeleton className="h-4 w-2/3" />
             <Skeleton className="h-4 w-5/6" />
           </div>
-        ) : detail ? (
-          <NoteEditor
-            key={`${detail.note.id}:${reloads}`}
-            detail={detail}
-            projects={projects}
-            noteIndex={noteIndex}
-            onSaveDraft={saveDraft}
-            onDelete={() => void deleteSelected()}
-            onOpenNote={setSelectedId}
-            onCreateNote={(title) => void createNote(title)}
-            onProjectChange={(projectId) => void changeProject(projectId)}
-            onBack={() => setPane('list')}
-            onTransition={transitionSelected}
-            onComment={commentSelected}
-            onAccessChange={changeAccess}
-          />
+        ) : loadError ? (
+          <div role="alert" className="grid h-full place-items-center px-6 text-center">
+            <div className="space-y-2">
+              <p className="text-sm text-destructive">{loadError}</p>
+              <Button size="sm" variant="outline" onClick={() => setAttempt((count) => count + 1)}>
+                Reintentar
+              </Button>
+            </div>
+          </div>
         ) : (
           <EmptyPane
-            hasNotes={notes.length > 0}
+            hasNotes={!empty}
             onCreate={() => void createNote()}
-            onCreateTemplate={(title) => void createNote(title)}
             onImport={() => setImportOpen(true)}
           />
         )}
       </section>
 
+      {shown && (
+        <Panel
+          id="note-details"
+          label="detalles"
+          side="right"
+          initialWidth={280}
+          min={230}
+          max={440}
+          open={detailsOpen}
+          onOpenChange={setDetailsOpen}
+        >
+          <NoteDetails
+            key={shown.note.id}
+            detail={shown}
+            organization={organization}
+            projects={projects}
+            onMetadata={changeMetadata}
+            onAccessChange={changeAccess}
+            onComment={commentSelected}
+            onOpenNote={(id) => {
+              setDetailsOpen(false);
+              open(id);
+            }}
+            onCreateNote={(title) => void createNote(title)}
+          />
+        </Panel>
+      )}
+
+      <OrganizationDialog
+        open={organizing}
+        onOpenChange={setOrganizing}
+        organization={organization}
+        onChanged={reloadOrganization}
+      />
       <NoteImportDialog open={importOpen} onOpenChange={setImportOpen} onImported={handleImported} />
     </div>
+  );
+}
+
+/** The list: a resizable, foldable column, full width on a phone. */
+function ListColumn({ hidden, children }: { hidden: boolean; children: React.ReactNode }) {
+  const wide = useWideScreen();
+
+  if (wide) {
+    return (
+      <Panel
+        id="note-list"
+        label="lista"
+        side="left"
+        initialWidth={300}
+        open={false}
+        onOpenChange={() => undefined}
+      >
+        {children}
+      </Panel>
+    );
+  }
+
+  return (
+    <aside
+      className={cn(
+        'flex w-full min-w-0 flex-col overflow-hidden border-r border-border sm:w-72 sm:shrink-0',
+        hidden && 'hidden sm:flex',
+      )}
+    >
+      {children}
+    </aside>
   );
 }
 
 function EmptyPane({
   hasNotes,
   onCreate,
-  onCreateTemplate,
   onImport,
 }: {
   hasNotes: boolean;
   onCreate: () => void;
-  onCreateTemplate: (title: string) => void;
   onImport: () => void;
 }) {
   return (
@@ -513,7 +728,7 @@ function EmptyPane({
         <p className="text-sm text-muted-foreground">
           {hasNotes
             ? 'Selecciona una nota de la lista para leerla o editarla.'
-            : 'Markdown con enlaces [[entre notas]] y backlinks. Puedes importar y exportar un vault de Obsidian tal cual.'}
+            : 'Markdown con enlaces [[entre notas]] y backlinks. Empieza en blanco, desde una plantilla o importa un vault.'}
         </p>
         <div className="flex items-center justify-center gap-2">
           <Button size="sm" onClick={onCreate}>
@@ -525,47 +740,13 @@ function EmptyPane({
             Importar
           </Button>
         </div>
-        {!hasNotes && (
-          <div className="flex flex-wrap justify-center gap-1.5 pt-1">
-            {['Nota de proyecto', 'Decisión', 'Brief para agente'].map((template) => (
-              <Button
-                key={template}
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-[11px] text-muted-foreground"
-                onClick={() => onCreateTemplate(template)}
-              >
-                {template}
-              </Button>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
 }
 
-function toListItem(detail: NoteDetailDTO): NoteListItemDTO {
-  return {
-    id: detail.note.id,
-    status: detail.note.status,
-    revision: detail.note.revision,
-    title: detail.note.title,
-    excerpt: noteExcerpt(detail.note.contentMd, detail.note.title),
-    authorType: detail.note.authorType,
-    authorId: detail.note.authorId,
-    authorName: detail.note.authorName,
-    projectId: detail.note.projectId,
-    project: detail.project,
-    updatedAt: detail.note.updatedAt,
-    createdAt: detail.note.createdAt,
-    outgoingCount: detail.outgoing.length,
-    backlinkCount: detail.backlinks.length,
-  };
-}
-
-/** \"Nueva nota\", then \"Nueva nota 2\", \"Nueva nota 3\"… */
-function untitledName(notes: NoteListItemDTO[]): string {
+/** The next free "Nueva nota N". */
+function untitledName(notes: NoteRef[]): string {
   const taken = new Set(notes.map((note) => normalizeTitle(note.title)));
   if (!taken.has(normalizeTitle('Nueva nota'))) return 'Nueva nota';
 

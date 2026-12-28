@@ -69,17 +69,19 @@ export function MarkdownView({
   );
 }
 
-function BlockView({
-  block,
-  noteIndex,
-  onOpenNote,
-  onCreateNote,
-}: {
-  block: BlockNode;
+type Handlers = {
   noteIndex: Map<string, NoteRef>;
   onOpenNote: (id: string) => void;
   onCreateNote?: (title: string) => void;
-}) {
+};
+
+const ALIGN = { left: 'text-left', center: 'text-center', right: 'text-right' } as const;
+
+function BlockView({ block, ...handlers }: { block: BlockNode } & Handlers) {
+  const inline = (nodes: InlineNode[]) => <Inline nodes={nodes} {...handlers} />;
+  const nested = (blocks: BlockNode[]) =>
+    blocks.map((child, index) => <BlockView key={index} block={child} {...handlers} />);
+
   switch (block.type) {
     case 'heading': {
       const sizes: Record<number, string> = {
@@ -93,35 +95,20 @@ function BlockView({
 
       const Heading = `h${block.level}` as 'h1';
 
-      return (
-        <Heading className={sizes[block.level]}>
-          <Inline
-            nodes={block.children}
-            noteIndex={noteIndex}
-            onOpenNote={onOpenNote}
-            onCreateNote={onCreateNote}
-          />
-        </Heading>
-      );
+      return <Heading className={sizes[block.level]}>{inline(block.children)}</Heading>;
     }
 
     case 'paragraph':
-      return (
-        <p className="my-2.5">
-          <Inline
-            nodes={block.children}
-            noteIndex={noteIndex}
-            onOpenNote={onOpenNote}
-            onCreateNote={onCreateNote}
-          />
-        </p>
-      );
+      return <p className="my-2.5">{inline(block.children)}</p>;
 
     case 'list': {
       const List = block.ordered ? 'ol' : 'ul';
 
       return (
-        <List className={cn('my-2.5 space-y-1 pl-5', block.ordered ? 'list-decimal' : 'list-disc')}>
+        <List
+          start={block.start}
+          className={cn('my-2.5 space-y-1 pl-5', block.ordered ? 'list-decimal' : 'list-disc')}
+        >
           {block.items.map((item, index) => (
             <li key={index} className={cn(item.checked !== null && 'list-none')}>
               {item.checked !== null ? (
@@ -131,26 +118,17 @@ function BlockView({
                     checked={item.checked}
                     readOnly
                     tabIndex={-1}
-                    aria-hidden
+                    aria-label={item.checked ? 'Hecho' : 'Pendiente'}
                     className="mt-1 size-3.5 shrink-0 accent-[hsl(var(--accent))]"
                   />
                   <span className={cn(item.checked && 'text-muted-foreground line-through')}>
-                    <Inline
-                      nodes={item.children}
-                      noteIndex={noteIndex}
-                      onOpenNote={onOpenNote}
-                      onCreateNote={onCreateNote}
-                    />
+                    {inline(item.children)}
                   </span>
                 </span>
               ) : (
-                <Inline
-                  nodes={item.children}
-                  noteIndex={noteIndex}
-                  onOpenNote={onOpenNote}
-                  onCreateNote={onCreateNote}
-                />
+                inline(item.children)
               )}
+              {item.blocks && nested(item.blocks)}
             </li>
           ))}
         </List>
@@ -159,7 +137,10 @@ function BlockView({
 
     case 'code':
       return (
-        <pre className="my-3 overflow-x-auto rounded-md border border-border bg-muted/60 p-3 text-xs">
+        <pre
+          data-lang={block.lang ?? undefined}
+          className="my-3 overflow-x-auto rounded-md border border-border bg-muted/60 p-3 text-xs"
+        >
           <code className="font-mono">{block.value}</code>
         </pre>
       );
@@ -167,13 +148,60 @@ function BlockView({
     case 'quote':
       return (
         <blockquote className="my-3 border-l-2 border-border pl-3 text-muted-foreground">
-          <Inline
-            nodes={block.children}
-            noteIndex={noteIndex}
-            onOpenNote={onOpenNote}
-            onCreateNote={onCreateNote}
-          />
+          {nested(block.blocks)}
         </blockquote>
+      );
+
+    case 'table':
+      return (
+        <div className="my-3 overflow-x-auto">
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr>
+                {block.header.map((cell, column) => (
+                  <th
+                    key={column}
+                    className={cn(
+                      'border border-border bg-muted/60 px-2 py-1 font-semibold',
+                      ALIGN[block.align[column] ?? 'left'],
+                    )}
+                  >
+                    {inline(cell)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {block.rows.map((row, index) => (
+                <tr key={index}>
+                  {row.map((cell, column) => (
+                    <td
+                      key={column}
+                      className={cn(
+                        'border border-border px-2 py-1 align-top',
+                        ALIGN[block.align[column] ?? 'left'],
+                      )}
+                    >
+                      {inline(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+
+    case 'footnotes':
+      return (
+        <ol className="mt-6 space-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
+          {block.items.map((item) => (
+            <li key={item.label}>
+              <sup className="mr-1">{item.label}</sup>
+              {inline(item.children)}
+            </li>
+          ))}
+        </ol>
       );
 
     case 'hr':
@@ -269,7 +297,14 @@ function InlineView({
     case 'br':
       return <br />;
 
+    case 'footnote':
+      return <sup>[{node.label}]</sup>;
+
     case 'link':
+      // A dropped (unsafe) address leaves only its text.
+      if (!node.href) {
+        return <Inline nodes={node.children} noteIndex={noteIndex} onOpenNote={onOpenNote} />;
+      }
       // External links open in a new tab; `noopener` closes the reverse-tab
       // attack window that `target="_blank"` opens.
       return (
@@ -289,6 +324,7 @@ function InlineView({
       );
 
     case 'image':
+      if (!node.src) return <>{node.alt}</>;
       return (
         // eslint-disable-next-line @next/next/no-img-element -- user content, any origin
         <img

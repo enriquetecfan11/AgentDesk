@@ -138,7 +138,7 @@ la cronología.
 
 **Las salidas** van hacia donde tú quieras: webhooks firmados con HMAC-SHA256 hacia n8n o
 cualquier cosa, `GET /api/openapi.json` con la especificación OpenAPI 3.1 y un servidor MCP sin
-dependencias en `POST /api/mcp` con 37 herramientas, para que un modelo use AgentDesk como si
+dependencias en `POST /api/mcp` con 39 herramientas, para que un modelo use AgentDesk como si
 fuera una herramienta más.
 
 **Un agente no decide nada irreversible.** Una tarea entra en el Inbox, el agente la reclama con

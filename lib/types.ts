@@ -159,6 +159,9 @@ export type NoteDTO = {
   version: number;
   approvedVersion: number | null;
   originAuthor: string | null;
+  folderId: string | null;
+  categoryId: string | null;
+  suggestedTags: string[];
   authorType: 'human' | 'agent' | 'system';
   authorId: string | null;
   authorName: string;
@@ -168,11 +171,40 @@ export type NoteDTO = {
   updatedAt: string;
 };
 
+export type NoteFolderDTO = {
+  id: string;
+  name: string;
+  parentId: string | null;
+  /** "Padre / Hija". */
+  path: string;
+  depth: number;
+};
+
+export type NoteCategoryDTO = { id: string; slug: string; name: string };
+
+export type NoteTagRef = { id: string; name: string };
+
+export type NoteTagDTO = NoteTagRef & { aliases: string[] };
+
+export type NoteTemplateDTO = { id: string; name: string; categoryId: string | null };
+
+export type NoteOrganizationDTO = {
+  folders: NoteFolderDTO[];
+  categories: NoteCategoryDTO[];
+  tags: NoteTagDTO[];
+  templates: NoteTemplateDTO[];
+};
+
 /** Minimal reference used by the backlink and outgoing-link lists. */
 export type NoteRef = { id: string; title: string };
 
 export type NoteListItemDTO = {
   id: string;
+  version: number;
+  visibility: NoteVisibility;
+  folderId: string | null;
+  category: NoteCategoryDTO | null;
+  tags: string[];
   status: NoteStatus;
   revision: number;
   title: string;
@@ -210,11 +242,15 @@ export type NoteVersionDTO = {
   authorName: string;
   originAuthor: string | null;
   reason: string;
+  category: string | null;
   createdAt: string;
 };
 
 export type NoteDetailDTO = {
   note: NoteDTO;
+  folder: { id: string; path: string } | null;
+  category: NoteCategoryDTO | null;
+  tags: NoteTagRef[];
   /** Review comments and approvals, oldest first. */
   reviews: NoteReviewDTO[];
   project: ProjectRef | null;

@@ -27,6 +27,9 @@ Los endpoints de la izquierda exigen **sesión de usuario** (cookie `ad_session`
 | `GET` `PATCH` `DELETE` | `/api/notes/:id` | Nota con sus backlinks y enlaces salientes |
 | `POST` | `/api/notes/:id/transitions` | Revisar, aprobar, pedir cambios, archivar, descartar, restaurar |
 | `POST` | `/api/notes/:id/reviews` | Comentario de revisión |
+| `GET` | `/api/notes/overview` | Recuento por estado y títulos |
+| `GET` | `/api/notes/organization` | Carpetas, categorías, etiquetas y plantillas |
+| `POST` `GET` `PATCH` `DELETE` | `/api/notes/organization/:kind[/:id]` | Administrarlas (solo la persona) |
 | `GET` | `/api/notes/:id/versions` | Historial de versiones |
 | `GET` `PUT` | `/api/notes/by-title` | Leer por título (`?title=`) o crear/reemplazar sin conocer el id |
 | `POST` | `/api/notes/append` | Añadir Markdown al final; crea la nota si no existe |
@@ -432,6 +435,7 @@ en un segundo provoca un render, no cincuenta.
 | `GET` `PUT` | `/api/v1/notes/by-title` | `notes:read:*` / `notes:create` o `notes:update:*` |
 | `POST` | `/api/v1/notes/append` | `notes:create` o `notes:update:*` |
 | `GET` | `/api/v1/notes/search` | `notes:read:*` |
+| `GET` | `/api/v1/notes/options` · `/api/v1/notes/templates/:id` | `notes:read:*` o `notes:create` |
 | `GET` | `/api/v1/notes/:id/feedback` | `notes:read:*` |
 | `POST` | `/api/v1/notes/:id/submit` | `notes:submit` |
 | `GET` | `/api/v1/notes/:id/versions` | `notes:history` |
@@ -443,6 +447,27 @@ en un segundo provoca un render, no cincuenta.
 | `GET` `POST` | `/api/v1/runs/:id/logs` | `runs:read` / `runs:write` |
 | `GET` `POST` | `/api/v1/runs/:id/artifacts` | `runs:read` / `runs:write` |
 | `GET` | `/api/v1/events` | — (token válido) |
+
+#### Organización del conocimiento
+
+- **Carpetas** jerárquicas (hasta 5 niveles), sin relación con los grupos de agentes. Una carpeta
+  con subcarpetas no se borra; al borrarla, sus notas quedan sin carpeta.
+- **Categorías**: investigación, noticia, documentación, idea, análisis, diario, borrador de
+  contenido, informe, referencia y procedimiento. Editables; la API usa su `slug`.
+- **Etiquetas**: no distinguen mayúsculas, acentos ni puntuación. Sus alias resuelven a la misma.
+  Los agentes solo proponen (`suggestedTags`); la persona acepta o rechaza.
+- **Plantillas**: rellenan el cuerpo vacío al crear y aportan la categoría. `{{titulo}}` y
+  `{{fecha}}` se sustituyen.
+
+La categoría es parte del contenido: cambiarla crea versión y anula la aprobación. Mover de
+carpeta o etiquetar solo sube la `revision`. Un agente solo ve etiquetas sin uso o presentes en
+alguna nota que puede leer.
+
+Filtros del listado: `status`, `review=1`, `folderId`, `category`, `tag`, `groupId` (ecosistema:
+grupo del agente autor), `authorType` y `authorId`.
+
+La migración `0010` crea las categorías, una plantilla por categoría y las carpetas `Bandeja`,
+`Proyectos`, `Referencia` y `Diario`. No modifica las notas existentes.
 
 #### Búsqueda, comentarios e historial
 

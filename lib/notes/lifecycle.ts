@@ -133,12 +133,14 @@ export function assertEditable(actor: ActorKind, status: NoteStatus): void {
 
 /** A new title or body is a new version, and no approval survives it. */
 export function afterEdit(
-  note: LifecycleState & { title: string; contentMd: string },
-  changes: { title?: string; contentMd?: string },
+  note: LifecycleState & { title: string; contentMd: string; categoryId?: string | null },
+  changes: { title?: string; contentMd?: string; categoryId?: string | null },
 ): LifecycleState & { changed: boolean } {
   const changed =
     (changes.title !== undefined && changes.title !== note.title) ||
-    (changes.contentMd !== undefined && changes.contentMd !== note.contentMd);
+    (changes.contentMd !== undefined && changes.contentMd !== note.contentMd) ||
+    // The category says what kind of document was reviewed.
+    (changes.categoryId !== undefined && changes.categoryId !== (note.categoryId ?? null));
 
   if (!changed) {
     const { status, version, approvedVersion } = note;

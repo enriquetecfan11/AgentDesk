@@ -1,120 +1,141 @@
 'use client';
 
-import {
-  ArrowLeft,
-  Bot,
-  Check,
-  Eye,
-  Link2,
-  Loader2,
-  Pencil,
-  Trash2,
-  TriangleAlert,
-} from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowLeft, Check, Eye, Info, Loader2, Pencil, Trash2, TriangleAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
+import { ConfirmButton } from '@/components/notes/confirm-button';
 import { MarkdownView } from '@/components/notes/markdown-view';
-import { NoteReview } from '@/components/notes/note-review';
-import { NoteAccessDialog } from '@/components/notes/note-access-dialog';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
+import { NoteActions } from '@/components/notes/note-review';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import type { NoteAction } from '@/lib/notes/lifecycle';
-import type { NoteAccessDTO, NoteDetailDTO, NoteRef, ProjectDTO } from '@/lib/types';
-import { cn } from '@/lib/utils';
+import { NOTE_STATUS_LABELS, type NoteAction } from '@/lib/notes/lifecycle';
+import type { NoteDetailDTO, NoteRef } from '@/lib/types';
 
 const AUTOSAVE_DELAY = 900;
-const NO_PROJECT = '__none__';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
+/** The text a draft was started from. */
+export type DraftBase = { title: string; contentMd: string; revision: number };
+type Draft = { title: string; contentMd: string; base: DraftBase };
+
+export const draftKey = (noteId: string) => `agentdesk:note-draft:${noteId}`;
+
+function readDraft(noteId: string): Draft | null {
+  try {
+    return JSON.parse(window.localStorage.getItem(draftKey(noteId)) ?? 'null') as Draft | null;
+  } catch {
+    return null;
+  }
+}
+
+const baseOf = ({ note }: NoteDetailDTO): DraftBase => ({
+  title: note.title,
+  contentMd: note.contentMd,
+  revision: note.revision,
+});
+
 /**
- * One note: title, body, and the links in and out of it.
+ * One note's title and body.
  *
- * The draft is saved on its own, shortly after typing stops and when a field
- * loses the focus, so there is no save button to forget. The parent remounts
- * this component whenever another note is selected (`key`), which is why the
- * draft can live in plain state.
+ * The draft saves itself shortly after typing stops. Until the server has it,
+ * it also lives in this browser, so neither a failed save, a conflict, nor
+ * leaving the note loses it. When someone else changed the text meanwhile the
+ * autosave stops and the person chooses which one stays.
  */
 export function NoteEditor({
   detail,
-  projects,
   noteIndex,
   onSaveDraft,
   onDelete,
   onOpenNote,
   onCreateNote,
-  onProjectChange,
   onBack,
   onTransition,
-  onComment,
-  onAccessChange,
+  onShowDetails,
 }: {
   detail: NoteDetailDTO;
-  projects: ProjectDTO[];
   noteIndex: Map<string, NoteRef>;
-  onSaveDraft: (patch: { title: string; contentMd: string }) => Promise<boolean>;
+  onSaveDraft: (patch: { title: string; contentMd: string }, base: DraftBase) => Promise<boolean>;
   onDelete: () => void;
   onOpenNote: (id: string) => void;
   onCreateNote: (title: string) => void;
-  onProjectChange: (projectId: string | null) => void;
   onBack: () => void;
   onTransition: (action: NoteAction, comment: string) => Promise<boolean>;
-  onComment: (body: string) => Promise<boolean>;
-  onAccessChange: (access: Omit<NoteAccessDTO, 'revision'>) => Promise<boolean>;
+  /** Narrow screens only. */
+  onShowDetails?: () => void;
 }) {
-  const [mode, setMode] = useState<'edit' | 'preview'>(detail.note.contentMd ? 'preview' : 'edit');
-  const [title, setTitle] = useState(detail.note.title);
-  const [contentMd, setContentMd] = useState(detail.note.contentMd);
+  const [stored] = useState(() => readDraft(detail.note.id));
+  const [base, setBase] = useState<DraftBase>(stored?.base ?? baseOf(detail));
+  const [title, setTitle] = useState(stored?.title ?? detail.note.title);
+  const [contentMd, setContentMd] = useState(stored?.contentMd ?? detail.note.contentMd);
+  const [mode, setMode] = useState<'edit' | 'preview'>(
+    stored || !detail.note.contentMd ? 'edit' : 'preview',
+  );
   const [state, setState] = useState<SaveState>('idle');
+  // The text whose save failed: it is not retried until it changes.
+  const failed = useRef('');
 
   // Put away: restore it before changing anything.
   const locked = detail.note.status === 'archived' || detail.note.status === 'discarded';
 
-  const dirty = title.trim() !== detail.note.title || contentMd !== detail.note.contentMd;
+  const dirty = title.trim() !== base.title || contentMd !== base.contentMd;
+  const serverChanged =
+    detail.note.title !== base.title || detail.note.contentMd !== base.contentMd;
+  const sameAsServer =
+    title.trim() === detail.note.title && contentMd === detail.note.contentMd;
+  const conflict = dirty && serverChanged && !sameAsServer && state !== 'saving';
 
-  async function save() {
+  function adoptServer() {
+    setBase(baseOf(detail));
+    setTitle(detail.note.title);
+    setContentMd(detail.note.contentMd);
+    setState('idle');
+  }
+
+  // Nothing of ours to keep: follow the server.
+  useEffect(() => {
+    if (serverChanged && (!dirty || sameAsServer)) adoptServer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail.note.revision]);
+
+  useEffect(() => {
+    const key = draftKey(detail.note.id);
+    if (dirty) window.localStorage.setItem(key, JSON.stringify({ title, contentMd, base }));
+    else window.localStorage.removeItem(key);
+  }, [detail.note.id, title, contentMd, base, dirty]);
+
+  async function save(from: DraftBase = base) {
     // The server trims the title; sending the trimmed value back into the
     // draft is what stops the autosave from firing again for the same edit.
     const payload = { title: title.trim() || 'Sin título', contentMd };
 
     setState('saving');
-    const ok = await onSaveDraft(payload);
-
-    if (ok) {
-      setTitle(payload.title);
+    if (await onSaveDraft(payload, from)) {
+      setTitle((current) => (current === title ? payload.title : current));
+      setBase({ ...payload, revision: from.revision });
       setState('saved');
     } else {
+      failed.current = `${title}\n${contentMd}`;
       setState('error');
     }
   }
 
   useEffect(() => {
-    if (!dirty || locked) return;
+    if (!dirty || locked || conflict || state === 'saving') return;
+    if (failed.current === `${title}\n${contentMd}`) return;
 
     const timer = setTimeout(() => void save(), AUTOSAVE_DELAY);
     return () => clearTimeout(timer);
     // `save` closes over the current draft, so the draft is the dependency.
+    // `state` is here so text typed during a save is saved after it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, contentMd, dirty, locked]);
+  }, [title, contentMd, locked, conflict, state]);
+
+  const saveNow = () => {
+    if (dirty && !locked && !conflict && state !== 'saving') void save();
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -129,106 +150,127 @@ export function NoteEditor({
           <ArrowLeft className="size-4" />
         </Button>
 
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span className="rounded-full border border-border px-2 py-0.5 text-[11px]">
+          {NOTE_STATUS_LABELS[detail.note.status]} · v{detail.note.version}
+        </span>
+        <span role="status" className="text-xs text-muted-foreground">
           <SaveIndicator state={state} dirty={dirty} />
-          {detail.note.authorType !== 'human' && (
-            <span
-              className="inline-flex items-center gap-1 rounded-full border border-border/60 px-1.5 py-0.5 text-[11px]"
-              title={`Autor: ${detail.note.authorName}`}
-            >
-              <Bot className="size-3" aria-hidden />
-              {detail.note.authorName}
-            </span>
-          )}
-        </div>
+        </span>
 
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          <NoteActions
+            status={detail.note.status}
+            // A decision is about the saved text, never about a draft.
+            disabled={dirty}
+            onTransition={onTransition}
+          />
           <Button
             variant={mode === 'edit' ? 'secondary' : 'ghost'}
-            size="sm"
-            className="h-8 gap-1.5 text-xs"
+            size="icon"
+            className="size-8"
             onClick={() => setMode('edit')}
             aria-pressed={mode === 'edit'}
+            aria-label="Editar"
+            title="Editar"
           >
             <Pencil className="size-3.5" />
-            Editar
           </Button>
           <Button
             variant={mode === 'preview' ? 'secondary' : 'ghost'}
-            size="sm"
-            className="h-8 gap-1.5 text-xs"
+            size="icon"
+            className="size-8"
             onClick={() => setMode('preview')}
             aria-pressed={mode === 'preview'}
+            aria-label="Vista previa"
+            title="Vista previa"
           >
             <Eye className="size-3.5" />
-            Vista previa
           </Button>
-
-          <NoteAccessDialog noteId={detail.note.id} onSave={onAccessChange} />
-
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-8 text-muted-foreground hover:text-destructive"
-                aria-label={`Eliminar la nota ${detail.note.title}`}
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>¿Eliminar «{detail.note.title}»?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Se borrará el contenido de la nota. Los enlaces que apunten a ella quedarán sin
-                  destino, pero no se toca ninguna otra nota.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                <AlertDialogAction onClick={onDelete}>Eliminar</AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          {onShowDetails && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              onClick={onShowDetails}
+              aria-label="Detalles de la nota"
+              title="Detalles"
+            >
+              <Info className="size-3.5" />
+            </Button>
+          )}
+          <ConfirmButton
+            title={`¿Eliminar «${detail.note.title}»?`}
+            description="Se borrará la nota con su historial y comentarios. Los enlaces que apunten a ella quedarán sin destino."
+            action="Eliminar"
+            onConfirm={onDelete}
+          >
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 text-muted-foreground hover:text-destructive"
+              aria-label={`Eliminar la nota ${detail.note.title}`}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </ConfirmButton>
         </div>
       </header>
 
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+      {conflict && (
+        <div role="alert" className="space-y-1.5 border-b border-destructive/50 bg-destructive/10 px-3 py-2 text-xs">
+          <p>
+            La nota cambió en el servidor mientras la editabas. Tu texto sigue aquí y no se ha
+            guardado.
+          </p>
+          <details>
+            <summary className="cursor-pointer">Ver la versión del servidor</summary>
+            <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background p-2 text-[11px]">
+              {detail.note.title}
+              {'\n\n'}
+              {detail.note.contentMd}
+            </pre>
+          </details>
+          <div className="flex flex-wrap gap-1.5">
+            <ConfirmButton
+              title="¿Sobrescribir con tu texto?"
+              description="Se guardará como versión nueva. La del servidor queda en el historial."
+              action="Sobrescribir"
+              onConfirm={() => void save(baseOf(detail))}
+            >
+              <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={locked}>
+                Guardar el mío
+              </Button>
+            </ConfirmButton>
+            <ConfirmButton
+              title="¿Descartar tus cambios?"
+              description="Tu texto sin guardar se perderá."
+              action="Descartar"
+              onConfirm={adoptServer}
+            >
+              <Button size="sm" variant="ghost" className="h-7 text-[11px]">
+                Usar el del servidor
+              </Button>
+            </ConfirmButton>
+          </div>
+        </div>
+      )}
+      {stored && dirty && !conflict && (
+        <p className="border-b border-border px-3 py-1 text-[11px] text-muted-foreground">
+          Borrador sin guardar recuperado de este navegador.
+        </p>
+      )}
+
+      <div className="border-b border-border px-3 py-2">
         <Input
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          onBlur={() => {
-            if (dirty) void save();
-          }}
+          onBlur={saveNow}
           aria-label="Título de la nota"
           readOnly={locked}
           placeholder="Título de la nota"
           className="h-9 min-w-0 border-0 px-1 text-base font-semibold shadow-none focus-visible:ring-0 dark:bg-transparent"
         />
-
-        <Select
-          disabled={locked}
-          value={detail.note.projectId ?? NO_PROJECT}
-          onValueChange={(next) => onProjectChange(next === NO_PROJECT ? null : next)}
-        >
-          <SelectTrigger className="h-8 w-auto shrink-0 gap-1.5 border-0 text-xs text-muted-foreground shadow-none">
-            <SelectValue placeholder="Sin proyecto" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NO_PROJECT} className="text-xs">
-              Sin proyecto
-            </SelectItem>
-            {projects.map((project) => (
-              <SelectItem key={project.id} value={project.id} className="text-xs">
-                {project.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </div>
-
-      <NoteReview detail={detail} onTransition={onTransition} onComment={onComment} />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {mode === 'edit' ? (
@@ -236,9 +278,7 @@ export function NoteEditor({
             value={contentMd}
             readOnly={locked}
             onChange={(event) => setContentMd(event.target.value)}
-            onBlur={() => {
-              if (dirty) void save();
-            }}
+            onBlur={saveNow}
             spellCheck
             placeholder={'# Título\n\nEscribe en Markdown. Usa [[Otra nota]] para enlazar.'}
             className="min-h-full resize-none rounded-none border-0 px-4 py-3 font-mono text-[13px] leading-relaxed shadow-none focus-visible:ring-0 dark:bg-transparent"
@@ -247,7 +287,7 @@ export function NoteEditor({
           <div className="px-4 py-3">
             <MarkdownView
               source={contentMd}
-              title={detail.note.title}
+              title={title}
               noteIndex={noteIndex}
               onOpenNote={onOpenNote}
               onCreateNote={onCreateNote}
@@ -255,8 +295,6 @@ export function NoteEditor({
           </div>
         )}
       </div>
-
-      <LinkPanel detail={detail} onOpenNote={onOpenNote} onCreateNote={onCreateNote} />
     </div>
   );
 }
@@ -271,7 +309,7 @@ function SaveIndicator({ state, dirty }: { state: SaveState; dirty: boolean }) {
     );
   }
 
-  if (state === 'error') {
+  if (state === 'error' && dirty) {
     return (
       <span className="inline-flex items-center gap-1.5 text-destructive">
         <TriangleAlert className="size-3.5" />
@@ -280,9 +318,7 @@ function SaveIndicator({ state, dirty }: { state: SaveState; dirty: boolean }) {
     );
   }
 
-  if (dirty) {
-    return <span className="text-muted-foreground/70">Sin guardar…</span>;
-  }
+  if (dirty) return <span className="text-muted-foreground/70">Sin guardar…</span>;
 
   if (state === 'saved') {
     return (
@@ -294,103 +330,4 @@ function SaveIndicator({ state, dirty }: { state: SaveState; dirty: boolean }) {
   }
 
   return null;
-}
-
-function LinkPanel({
-  detail,
-  onOpenNote,
-  onCreateNote,
-}: {
-  detail: NoteDetailDTO;
-  onOpenNote: (id: string) => void;
-  onCreateNote: (title: string) => void;
-}) {
-  const hasAnything =
-    detail.outgoing.length > 0 || detail.backlinks.length > 0 || detail.related.length > 0;
-
-  if (!hasAnything) return null;
-
-  return (
-    <footer className="max-h-56 shrink-0 overflow-y-auto border-t border-border px-3 py-2.5">
-      <div className="grid gap-3 sm:grid-cols-2">
-        {detail.outgoing.length > 0 && (
-          <section>
-            <h3 className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              <Link2 className="size-3" />
-              Enlaza con
-            </h3>
-            <ul className="flex flex-wrap gap-1.5">
-              {detail.outgoing.map((link) => (
-                <li key={link.title}>
-                  {link.note ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenNote(link.note!.id)}
-                      className="rounded-full border border-border bg-card px-2 py-0.5 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {link.title}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onCreateNote(link.title)}
-                      title="Crear esta nota"
-                      className="rounded-full border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {link.title} +
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {detail.backlinks.length > 0 && (
-          <section>
-            <h3 className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              Mencionada en
-            </h3>
-            <ul className="flex flex-wrap gap-1.5">
-              {detail.backlinks.map((link) => (
-                <li key={link.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenNote(link.id)}
-                    className="rounded-full border border-border bg-card px-2 py-0.5 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {link.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {detail.related.length > 0 && (
-          <section className="sm:col-span-2">
-            <h3 className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              En el mismo proyecto
-            </h3>
-            <ul className="flex flex-wrap gap-1.5">
-              {detail.related.map((link) => (
-                <li key={link.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenNote(link.id)}
-                    className={cn(
-                      'rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground',
-                      'hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    )}
-                  >
-                    {link.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
-    </footer>
-  );
 }

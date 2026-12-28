@@ -193,6 +193,12 @@ Siguen estando las de siempre: `whoami`, `get_queue`, `create_task`, `update_tas
 | `append_note` | Añade al final, de forma atómica; crea la nota si falta | `notes:create` o `notes:update:*` |
 | `upsert_note` | Crea o reemplaza por título | `notes:create` o `notes:update:*` |
 | `submit_note` | Envía a revisión; exige `expectedRevision` | `notes:submit` |
+| `list_note_options` | `kind`: `folders`, `categories`, `tags` o `templates` | `notes:read:*` o `notes:create` |
+| `get_note_template` | Markdown de una plantilla, por id o nombre | `notes:read:*` o `notes:create` |
+
+`create_note`, `update_note`, `append_note` y `upsert_note` admiten `folderId`, `category` (slug)
+y `suggestedTags`; `create_note` además `template`. `list_notes` y `search_notes` filtran por
+`folderId` (incluye subcarpetas), `category` y `tag`.
 
 No hay herramientas para aprobar, exportar, borrar ni cambiar permisos o visibilidad.
 

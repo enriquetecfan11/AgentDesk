@@ -530,6 +530,7 @@ export function buildOpenApi(baseUrl: string) {
           description:
             'Scopes `notes:read:*`. Solo notas legibles. Devuelve la página, `total` y `nextOffset` (`null` en la última).',
           parameters: [
+            ...['folderId', 'category', 'tag'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })),
             { name: 'status', in: 'query', schema: { type: 'string' } },
             { name: 'q', in: 'query', schema: { type: 'string' } },
             { name: 'projectId', in: 'query', schema: { type: 'string', format: 'uuid' } },
@@ -660,6 +661,28 @@ export function buildOpenApi(baseUrl: string) {
           },
         },
       },
+      '/api/v1/notes/options': {
+        get: {
+          tags: ['Notas'],
+          operationId: 'getNoteOptions',
+          summary: 'Carpetas, categorías, etiquetas y plantillas',
+          responses: { 200: { description: 'Organización visible' }, 401: errors[401], 403: errors[403] },
+        },
+      },
+      '/api/v1/notes/templates/{id}': {
+        get: {
+          tags: ['Notas'],
+          operationId: 'getNoteTemplate',
+          summary: 'Una plantilla con su Markdown',
+          parameters: [taskIdParam],
+          responses: {
+            200: { description: 'Plantilla' },
+            401: errors[401],
+            403: errors[403],
+            404: errors[404],
+          },
+        },
+      },
       '/api/v1/notes/search': {
         get: {
           tags: ['Notas'],
@@ -667,6 +690,7 @@ export function buildOpenApi(baseUrl: string) {
           summary: 'Búsqueda de texto completo en las notas legibles',
           description: 'Scopes `notes:read:*`. Fragmentos ordenados por relevancia.',
           parameters: [
+            ...['folderId', 'category', 'tag'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })),
             { name: 'q', in: 'query', required: true, schema: { type: 'string' } },
             { name: 'status', in: 'query', schema: { type: 'string' } },
             { name: 'projectId', in: 'query', schema: { type: 'string', format: 'uuid' } },

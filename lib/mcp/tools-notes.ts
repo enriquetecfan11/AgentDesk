@@ -10,6 +10,7 @@ import {
 import { agentActivityActor } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
 import { agentViewer } from '@/lib/domain/note-access';
+import { getTemplate, listOrganization } from '@/lib/domain/note-organization';
 import {
   appendToNote,
   createNote,
@@ -59,6 +60,13 @@ function object(properties: Record<string, unknown>, required: string[] = []) {
   };
 }
 
+const filterProperties = { folderId: string, category: string, tag: string };
+const metadataProperties = {
+  folderId: string,
+  category: string,
+  suggestedTags: { type: 'array', items: string },
+};
+
 const missing = (what: string) => new ToolError(`No existe la nota ${what}`, 'not_found');
 
 function brief(detail: NoteDetailDTO) {
@@ -79,6 +87,10 @@ function item(note: NoteListItemDTO) {
     status: note.status,
     revision: note.revision,
     author: note.authorName,
+    version: note.version,
+    ...(note.category ? { category: note.category.slug } : {}),
+    ...(note.folderId ? { folderId: note.folderId } : {}),
+    ...(note.tags.length > 0 ? { tags: note.tags } : {}),
     updatedAt: note.updatedAt,
     excerpt: note.excerpt,
   };
@@ -96,6 +108,10 @@ function full(detail: NoteDetailDTO, page: { offset: number; maxChars?: number }
       author: note.authorName,
       ...(note.originAuthor ? { originAuthor: note.originAuthor } : {}),
       ...(note.approvedVersion !== null ? { approvedVersion: note.approvedVersion } : {}),
+      ...(detail.category ? { category: detail.category.slug } : {}),
+      ...(detail.folder ? { folder: detail.folder } : {}),
+      ...(detail.tags.length > 0 ? { tags: detail.tags.map((tag) => tag.name) } : {}),
+      ...(note.suggestedTags.length > 0 ? { suggestedTags: note.suggestedTags } : {}),
       ...(note.projectId ? { projectId: note.projectId } : {}),
       ...(note.taskId ? { taskId: note.taskId } : {}),
       updatedAt: note.updatedAt,
@@ -132,6 +148,9 @@ const listArgs = z.object({
   projectId: uuid.optional(),
   authorType: z.enum(['human', 'agent', 'system']).optional(),
   authorId: uuid.optional(),
+  folderId: uuid.optional(),
+  category: z.string().trim().max(60).optional(),
+  tag: z.string().trim().max(40).optional(),
   limit,
   offset,
 });
@@ -144,6 +163,7 @@ const listNotesTool: ToolDefinition = {
     projectId: string,
     authorType: { type: 'string', enum: ['human', 'agent', 'system'] },
     authorId: string,
+    ...filterProperties,
     q: string,
     limit: number,
     offset: number,
@@ -168,6 +188,9 @@ const searchArgs = z.object({
   query: z.string().trim().min(1).max(200),
   status: noteStatusSchema.optional(),
   projectId: uuid.optional(),
+  folderId: uuid.optional(),
+  category: z.string().trim().max(60).optional(),
+  tag: z.string().trim().max(40).optional(),
   limit,
   offset,
 });
@@ -176,7 +199,7 @@ const searchNotesTool: ToolDefinition = {
   name: 'search_notes',
   description: 'Busca en título y contenido; devuelve fragmentos por relevancia.',
   inputSchema: object(
-    { query: string, status, projectId: string, limit: number, offset: number },
+    { query: string, status, projectId: string, ...filterProperties, limit: number, offset: number },
     ['query'],
   ),
   schema: searchArgs,
@@ -243,12 +266,13 @@ const createProperties = {
   taskId: string,
   originAuthor: { type: 'string', description: 'Quién te encargó el texto, si no es tuyo.' },
   reason: string,
+  ...metadataProperties,
 };
 
 const createNoteTool: ToolDefinition = {
   name: 'create_note',
   description: 'Crea una nota privada en borrador (Markdown).',
-  inputSchema: object(createProperties, ['title']),
+  inputSchema: object({ ...createProperties, template: string }, ['title']),
   schema: noteCreateSchema,
   gatedAs: null,
   scope: 'notes:create',
@@ -280,6 +304,7 @@ const updateNoteTool: ToolDefinition = {
       taskId: string,
       originAuthor: string,
       reason: string,
+      ...metadataProperties,
     },
     ['noteId', 'expectedRevision'],
   ),
@@ -422,6 +447,58 @@ const getNoteHistoryTool: ToolDefinition = {
   },
 };
 
+const OPTION_KINDS = ['folders', 'categories', 'tags', 'templates'] as const;
+const optionsArgs = z.object({ kind: z.enum(OPTION_KINDS) });
+
+const listNoteOptionsTool: ToolDefinition = {
+  name: 'list_note_options',
+  description: 'Carpetas, categorías, etiquetas o plantillas que puedes usar.',
+  inputSchema: object({ kind: { type: 'string', enum: [...OPTION_KINDS] } }, ['kind']),
+  schema: optionsArgs,
+  gatedAs: null,
+  scope: [...NOTE_READ_SCOPES, 'notes:create'],
+  compact: true,
+  run: async (ctx: ToolContext, raw) => {
+    const { kind } = parseArgs(optionsArgs, raw);
+    const all = await listOrganization(agentViewer(ctx.actor));
+    if (kind === 'folders') return { folders: all.folders.map(({ id, path }) => ({ id, path })) };
+    if (kind === 'categories') {
+      return { categories: all.categories.map(({ slug, name }) => ({ slug, name })) };
+    }
+    if (kind === 'tags') {
+      return {
+        tags: all.tags.map(({ name, aliases }) => (aliases.length ? { name, aliases } : name)),
+      };
+    }
+    const slugs = new Map(all.categories.map((category) => [category.id, category.slug]));
+    return {
+      templates: all.templates.map(({ id, name, categoryId }) => ({
+        id,
+        name,
+        category: categoryId ? slugs.get(categoryId) : null,
+      })),
+    };
+  },
+};
+
+const templateArgs = z.object({ template: z.string().trim().min(1).max(120) });
+
+const getNoteTemplateTool: ToolDefinition = {
+  name: 'get_note_template',
+  description: 'El Markdown de una plantilla, por id o nombre.',
+  inputSchema: object({ template: string }, ['template']),
+  schema: templateArgs,
+  gatedAs: null,
+  scope: [...NOTE_READ_SCOPES, 'notes:create'],
+  compact: true,
+  run: async (ctx: ToolContext, raw) => {
+    const { template } = parseArgs(templateArgs, raw);
+    const found = await getTemplate(template);
+    if (!found) throw new ToolError('La plantilla no existe', 'not_found');
+    return { id: found.id, name: found.name, contentMd: found.contentMd };
+  },
+};
+
 export const NOTE_TOOLS: ToolDefinition[] = [
   listNotesTool,
   searchNotesTool,
@@ -434,4 +511,6 @@ export const NOTE_TOOLS: ToolDefinition[] = [
   submitNoteTool,
   getNoteFeedbackTool,
   getNoteHistoryTool,
+  listNoteOptionsTool,
+  getNoteTemplateTool,
 ];

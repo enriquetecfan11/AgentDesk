@@ -208,3 +208,32 @@ describe('joinNoteContent', () => {
     expect(joinNoteContent('linea  ', 'siguiente')).toBe('linea  \n\nsiguiente');
   });
 });
+
+describe('GFM', () => {
+  it('reads tables with alignment and pipes inside wiki links', () => {
+    const [table] = parseMarkdown('| a | b |\n|:--|--:|\n| [[N\\|x]] | `c|d` |');
+    expect(table).toMatchObject({ type: 'table', align: ['left', 'right'] });
+    expect((table as { rows: unknown[][] }).rows[0]).toHaveLength(2);
+  });
+
+  it('nests lists and task lists', () => {
+    const [list] = parseMarkdown('- uno\n  - [x] dentro\n- dos');
+    expect(list).toMatchObject({
+      type: 'list',
+      items: [{ blocks: [{ type: 'list', items: [{ checked: true }] }] }, {}],
+    });
+  });
+
+  it('links bare addresses and reference definitions', () => {
+    expect(parseInline('ver https://x.dev.')[1]).toMatchObject({ href: 'https://x.dev' });
+    const [paragraph] = parseMarkdown('[texto][r]\n\n[r]: https://x.dev');
+    expect(paragraph).toMatchObject({ children: [{ type: 'link', href: 'https://x.dev' }] });
+  });
+
+  it('drops dangerous URLs', () => {
+    for (const source of ['[x](javascript:alert(1))', '![x](data:text/html,a)']) {
+      const [node] = parseInline(source);
+      expect(JSON.stringify(node)).not.toMatch(/javascript:|data:/);
+    }
+  });
+});

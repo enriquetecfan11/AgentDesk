@@ -282,6 +282,83 @@ export const taskLabels = pgTable(
 // Notes (markdown) + wiki links
 // ---------------------------------------------------------------------------
 
+// Knowledge organisation. Only a person manages these structures.
+
+/** Hierarchical folders for notes. Unrelated to the agent groups. */
+export const noteFolders = pgTable(
+  'note_folders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    // A folder with subfolders cannot be deleted.
+    parentId: uuid('parent_id').references((): AnyPgColumn => noteFolders.id, {
+      onDelete: 'restrict',
+    }),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [
+    uniqueIndex('note_folders_sibling_unique').on(
+      sql`coalesce(${t.parentId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+      sql`lower(${t.name})`,
+    ),
+  ],
+);
+
+export const noteCategories = pgTable(
+  'note_categories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    // Stable handle for the API; the name can be edited.
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [
+    uniqueIndex('note_categories_slug_unique').on(t.slug),
+    uniqueIndex('note_categories_name_unique').on(sql`lower(${t.name})`),
+  ],
+);
+
+export const noteTags = pgTable(
+  'note_tags',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    slug: text('slug').notNull(),
+    createdAt,
+  },
+  (t) => [uniqueIndex('note_tags_slug_unique').on(t.slug)],
+);
+
+/** Other spellings that resolve to a tag. */
+export const noteTagAliases = pgTable(
+  'note_tag_aliases',
+  {
+    slug: text('slug').primaryKey(),
+    name: text('name').notNull(),
+    tagId: uuid('tag_id')
+      .notNull()
+      .references(() => noteTags.id, { onDelete: 'cascade' }),
+  },
+  (t) => [index('note_tag_aliases_tag_idx').on(t.tagId)],
+);
+
+export const noteTemplates = pgTable(
+  'note_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    categoryId: uuid('category_id').references(() => noteCategories.id, { onDelete: 'set null' }),
+    contentMd: text('content_md').notNull().default(''),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [uniqueIndex('note_templates_name_unique').on(sql`lower(${t.name})`)],
+);
+
 export const notes = pgTable(
   'notes',
   {
@@ -299,6 +376,10 @@ export const notes = pgTable(
     approvedVersion: integer('approved_version'),
     // Declared origin of a delegated note. A label: it grants no permission.
     originAuthor: text('origin_author'),
+    folderId: uuid('folder_id').references(() => noteFolders.id, { onDelete: 'set null' }),
+    categoryId: uuid('category_id').references(() => noteCategories.id, { onDelete: 'set null' }),
+    // Proposed by an agent; they become tags only when a person accepts them.
+    suggestedTags: text('suggested_tags').array().notNull().default([]),
     // Who wrote the note. `authorName` is denormalised for the same reason as
     // in the activity log: the list and the timeline survive agent deletion.
     authorType: actorTypeEnum('author_type').notNull().default('system'),
@@ -311,6 +392,8 @@ export const notes = pgTable(
   },
   (t) => [
     index('notes_project_idx').on(t.projectId),
+    index('notes_folder_idx').on(t.folderId),
+    index('notes_category_idx').on(t.categoryId),
     index('notes_task_idx').on(t.taskId),
     index('notes_author_idx').on(t.authorType, t.authorId),
     uniqueIndex('notes_title_unique').on(t.title),
@@ -335,6 +418,8 @@ export const noteVersions = pgTable(
     authorName: text('author_name').notNull(),
     originAuthor: text('origin_author'),
     reason: text('reason').notNull(),
+    // Category name at that version.
+    category: text('category'),
     createdAt,
   },
   (t) => [uniqueIndex('note_versions_note_version_unique').on(t.noteId, t.version)],
@@ -358,6 +443,19 @@ export const noteReviews = pgTable(
     createdAt,
   },
   (t) => [index('note_reviews_note_idx').on(t.noteId, t.createdAt)],
+);
+
+export const noteTagLinks = pgTable(
+  'note_tag_links',
+  {
+    noteId: uuid('note_id')
+      .notNull()
+      .references(() => notes.id, { onDelete: 'cascade' }),
+    tagId: uuid('tag_id')
+      .notNull()
+      .references(() => noteTags.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.noteId, t.tagId] }), index('note_tag_links_tag_idx').on(t.tagId)],
 );
 
 // Resolved [[wiki links]] between notes, rebuilt whenever a note is saved.

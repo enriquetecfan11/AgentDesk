@@ -9,7 +9,8 @@ const WIKILINK = /\[\[([^[\]\n]+)\]\]/g;
 
 /** Strips the `|alias` and `#section` parts of a link target. */
 export function cleanWikiTarget(raw: string): string {
-  return raw.split('|')[0].split('#')[0].trim();
+  // `\|` is how a link with alias is written inside a table.
+  return raw.split('|')[0].split('#')[0].replace(/\\$/, '').trim();
 }
 
 /** Every distinct target in the order it appears. */

@@ -71,6 +71,13 @@
       "when": 1798458964290,
       "tag": "0009_note_search",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798459497502,
+      "tag": "0010_knowledge_hub",
+      "breakpoints": true
     }
   ]
 }

@@ -5,8 +5,11 @@ import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-
 import { db } from '@/lib/db/client';
 import {
   agents,
+  noteCategories,
   noteLinks,
   noteReviews,
+  noteTagLinks,
+  noteTags,
   noteShares,
   noteVersions,
   notes,
@@ -24,6 +27,15 @@ import { DomainError, forbidden, invalid, type ErrorCode } from '@/lib/domain/er
 import { prefixQuery, snippet } from '@/lib/notes/search';
 import type { NoteStatus } from '@/lib/notes/lifecycle';
 import {
+  findTagId,
+  folderSubtree,
+  getTemplate,
+  listFolders,
+  requireCategory,
+  requireFolder,
+  resolveTagIds,
+} from '@/lib/domain/note-organization';
+import {
   canWriteNote,
   readableNotes,
   requireHuman,
@@ -33,6 +45,7 @@ import {
 import { serializeNote } from '@/lib/domain/serialize';
 import { markdownFileToNote, noteToMarkdownFile } from '@/lib/notes/frontmatter';
 import { joinNoteContent, noteExcerpt } from '@/lib/notes/markdown';
+import { uniqueTagNames } from '@/lib/notes/tags';
 import { extractWikiLinks, normalizeTitle } from '@/lib/notes/wikilinks';
 import { emitEvent } from '@/lib/domain/events';
 import type {
@@ -40,6 +53,7 @@ import type {
   NoteDetailDTO,
   NoteListItemDTO,
   NoteRef,
+  NoteTagRef,
   NoteReviewDTO,
   NoteVersionDTO,
 } from '@/lib/types';
@@ -158,6 +172,13 @@ export type NoteFilters = {
   authorType?: 'human' | 'agent' | 'system';
   authorId?: string;
   status?: NoteStatus;
+  /** Waiting for review: pending or in review. */
+  review?: '1';
+  folderId?: string;
+  category?: string;
+  tag?: string;
+  /** Agent group of the authoring agent. */
+  groupId?: string;
   limit?: number;
   offset?: number;
 };
@@ -176,7 +197,11 @@ function searchQuery(text: string): SQL {
 }
 
 /** Conditions shared by the page and the count, so they can never disagree. */
-function filterConditions(viewer: NoteViewer, filters: NoteFilters) {
+async function filterConditions(viewer: NoteViewer, filters: NoteFilters) {
+  const folderIds = filters.folderId ? await folderSubtree(filters.folderId) : null;
+  // An unknown tag matches nothing, not everything.
+  const tagId = filters.tag ? await findTagId(filters.tag) : null;
+
   return [
     // Before search, count and paging, so hidden notes never show in any of them.
     readableNotes(viewer),
@@ -184,22 +209,73 @@ function filterConditions(viewer: NoteViewer, filters: NoteFilters) {
     filters.authorType ? eq(notes.authorType, filters.authorType) : undefined,
     filters.authorId ? eq(notes.authorId, filters.authorId) : undefined,
     filters.status ? eq(notes.status, filters.status) : undefined,
+    filters.review ? inArray(notes.status, ['pending_review', 'in_review']) : undefined,
+    folderIds ? inArray(notes.folderId, folderIds) : undefined,
+    filters.category
+      ? sql`${notes.categoryId} in (select ${noteCategories.id} from ${noteCategories} where ${noteCategories.slug} = ${filters.category})`
+      : undefined,
+    filters.tag
+      ? tagId
+        ? sql`exists (select 1 from ${noteTagLinks} where ${noteTagLinks.noteId} = ${notes.id} and ${noteTagLinks.tagId} = ${tagId})`
+        : sql`false`
+      : undefined,
+    filters.groupId
+      ? and(
+          eq(notes.authorType, 'agent'),
+          sql`${notes.authorId} in (select ${agents.id} from ${agents} where ${agents.groupId} = ${filters.groupId})`,
+        )
+      : undefined,
     filters.search ? sql`${searchVector} @@ ${searchQuery(filters.search)}` : undefined,
   ].filter((condition) => condition !== undefined);
+}
+
+/** Tags of several notes, by name. */
+async function tagsOf(ids: string[]): Promise<Map<string, NoteTagRef[]>> {
+  const rows = await db
+    .select({ noteId: noteTagLinks.noteId, id: noteTags.id, name: noteTags.name })
+    .from(noteTagLinks)
+    .innerJoin(noteTags, eq(noteTags.id, noteTagLinks.tagId))
+    .where(inArray(noteTagLinks.noteId, ids))
+    .orderBy(asc(noteTags.name));
+
+  const map = new Map<string, NoteTagRef[]>();
+  for (const { noteId, ...tag } of rows) map.set(noteId, [...(map.get(noteId) ?? []), tag]);
+  return map;
+}
+
+/** How many readable notes are in each state: the review inbox counter. */
+export async function countByStatus(viewer: NoteViewer): Promise<Record<string, number>> {
+  const rows = await db
+    .select({ status: notes.status, value: sql<number>`count(*)`.mapWith(Number) })
+    .from(notes)
+    .where(readableNotes(viewer))
+    .groupBy(notes.status);
+
+  return Object.fromEntries(rows.map((row) => [row.status, row.value]));
+}
+
+/** Every readable title, to resolve `[[links]]` whatever the list is filtered by. */
+export async function listNoteTitles(viewer: NoteViewer): Promise<NoteRef[]> {
+  return db
+    .select({ id: notes.id, title: notes.title })
+    .from(notes)
+    .where(readableNotes(viewer))
+    .orderBy(asc(notes.title));
 }
 
 export async function listNotes(
   viewer: NoteViewer,
   filters: NoteFilters = {},
 ): Promise<NoteListItemDTO[]> {
-  const conditions = filterConditions(viewer, filters);
+  const conditions = await filterConditions(viewer, filters);
   const limit = filters.limit ?? 500;
   const offset = filters.offset ?? 0;
 
   const matchingRows = await db
-    .select({ note: notes, project: projects })
+    .select({ note: notes, project: projects, category: noteCategories })
     .from(notes)
     .leftJoin(projects, eq(notes.projectId, projects.id))
+    .leftJoin(noteCategories, eq(notes.categoryId, noteCategories.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(
       ...(filters.search
@@ -215,6 +291,7 @@ export async function listNotes(
 
   const ids = matchingRows.map((row) => row.note.id);
 
+  const tags = await tagsOf(ids);
   const [outgoing, incoming] = await Promise.all([
     // Each count joins the note on the other end: hidden links are not counted.
     db
@@ -239,13 +316,18 @@ export async function listNotes(
     backlinkCount.set(row.to, (backlinkCount.get(row.to) ?? 0) + 1);
   }
 
-  const items: NoteListItemDTO[] = matchingRows.map(({ note, project }) => {
+  const items: NoteListItemDTO[] = matchingRows.map(({ note, project, category }) => {
     const base = serializeNote(note);
 
     return {
       id: note.id,
       status: note.status,
       revision: note.revision,
+      version: note.version,
+      visibility: note.visibility,
+      folderId: note.folderId,
+      category: category ? { id: category.id, slug: category.slug, name: category.name } : null,
+      tags: (tags.get(note.id) ?? []).map((tag) => tag.name),
       title: note.title,
       excerpt: filters.search
         ? snippet(note.contentMd, filters.search)
@@ -274,7 +356,7 @@ export async function listNotes(
 
 /** Total rows matching the filters, for the paging envelope. */
 export async function countNotes(viewer: NoteViewer, filters: NoteFilters = {}): Promise<number> {
-  const conditions = filterConditions(viewer, filters);
+  const conditions = await filterConditions(viewer, filters);
   const [row] = await db
     .select({ value: sql<number>`count(*)`.mapWith(Number) })
     .from(notes)
@@ -345,6 +427,16 @@ async function loadDetail(
     return { title: target, note: found ? toRef(found) : null };
   });
 
+  const [tags, folders, categories] = await Promise.all([
+    tagsOf([id]),
+    row.note.folderId ? listFolders() : Promise.resolve([]),
+    row.note.categoryId
+      ? db.select().from(noteCategories).where(eq(noteCategories.id, row.note.categoryId))
+      : Promise.resolve([]),
+  ]);
+  const folder = folders.find((candidate) => candidate.id === row.note.folderId);
+  const category = categories[0];
+
   const [reviews, backlinkRows, relatedRows] = await Promise.all([
     listReviews(id),
     db
@@ -367,6 +459,9 @@ async function loadDetail(
 
   return {
     note: serializeNote(row.note),
+    folder: folder ? { id: folder.id, path: folder.path } : null,
+    category: category ? { id: category.id, slug: category.slug, name: category.name } : null,
+    tags: tags.get(id) ?? [],
     reviews,
     project: row.project
       ? {
@@ -488,7 +583,16 @@ function actorKind(viewer: NoteViewer) {
   return viewer.type === 'human' ? 'human' : 'agent';
 }
 
-function versionRow(note: Note, author: NoteAuthor, reason: string) {
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function versionRow(tx: Tx, note: Note, author: NoteAuthor, reason: string) {
+  const [category] = note.categoryId
+    ? await tx
+        .select({ name: noteCategories.name })
+        .from(noteCategories)
+        .where(eq(noteCategories.id, note.categoryId))
+    : [];
+
   return {
     noteId: note.id,
     version: note.version,
@@ -499,6 +603,35 @@ function versionRow(note: Note, author: NoteAuthor, reason: string) {
     authorName: author.name,
     originAuthor: note.originAuthor,
     reason,
+    category: category?.name ?? null,
+  };
+}
+
+async function setTags(tx: Tx, noteId: string, tagIds: string[]) {
+  await tx.delete(noteTagLinks).where(eq(noteTagLinks.noteId, noteId));
+  if (tagIds.length > 0) {
+    await tx.insert(noteTagLinks).values(tagIds.map((tagId) => ({ noteId, tagId })));
+  }
+}
+
+/** The columns behind the metadata of a write. Refuses what does not exist. */
+async function metadataColumns(input: {
+  folderId?: string | null;
+  category?: string | null;
+  suggestedTags?: string[];
+}) {
+  if (input.folderId) await requireFolder(input.folderId);
+  // `undefined` leaves the category alone, `null` removes it.
+  const categoryId = input.category
+    ? (await requireCategory(input.category)).id
+    : input.category === null
+      ? null
+      : undefined;
+
+  return {
+    folderId: input.folderId,
+    categoryId,
+    suggestedTags: input.suggestedTags && uniqueTagNames(input.suggestedTags),
   };
 }
 
@@ -521,6 +654,9 @@ type NoteChanges = {
   contentMd?: string;
   projectId?: string | null;
   taskId?: string | null;
+  folderId?: string | null;
+  categoryId?: string | null;
+  suggestedTags?: string[];
 };
 
 /**
@@ -532,17 +668,27 @@ async function saveNote(
   changes: NoteChanges,
   author: NoteAuthor,
   reason: string,
-  executor: Pick<typeof db, 'transaction'> = db,
-  // Declared origin of this change. It names who asked; it grants nothing.
-  originAuthor?: string | null,
+  {
+    executor = db,
+    originAuthor,
+    tags,
+  }: {
+    executor?: Pick<typeof db, 'transaction'>;
+    // Declared origin of this change. It names who asked; it grants nothing.
+    originAuthor?: string | null;
+    // Tag names to leave on the note.
+    tags?: string[];
+  } = {},
 ): Promise<void> {
   const { changed, ...next } = afterEdit(current, changes);
   const patch = Object.fromEntries(
     Object.entries(changes).filter(
-      ([key, value]) => value !== undefined && value !== current[key as keyof NoteChanges],
+      ([key, value]) =>
+        value !== undefined &&
+        JSON.stringify(value) !== JSON.stringify(current[key as keyof NoteChanges]),
     ),
   );
-  if (Object.keys(patch).length === 0) return;
+  if (Object.keys(patch).length === 0 && !tags) return;
 
   await executor.transaction(async (tx) => {
     const [row] = await tx
@@ -551,9 +697,10 @@ async function saveNote(
       .where(and(eq(notes.id, current.id), eq(notes.revision, current.revision)))
       .returning();
     if (!row) throw new NoteConflictError(STALE_NOTE_MESSAGE);
+    if (tags) await setTags(tx, current.id, await resolveTagIds(tags, tx));
     if (!changed) return;
 
-    const version = versionRow(row, author, reason);
+    const version = await versionRow(tx, row, author, reason);
     await tx
       .insert(noteVersions)
       .values({ ...version, originAuthor: originAuthor ?? version.originAuthor });
@@ -575,11 +722,13 @@ async function insertNote(
   values: typeof notes.$inferInsert,
   author: NoteAuthor,
   reason: string,
+  tags: string[] = [],
 ): Promise<Note> {
   try {
     return await db.transaction(async (tx) => {
       const [row] = await tx.insert(notes).values(values).returning();
-      await tx.insert(noteVersions).values(versionRow(row, author, reason));
+      if (tags.length > 0) await setTags(tx, row.id, await resolveTagIds(tags, tx));
+      await tx.insert(noteVersions).values(await versionRow(tx, row, author, reason));
       return row;
     });
   } catch (error) {
@@ -595,13 +744,28 @@ export async function createNote(
   author: NoteAuthor = SYSTEM_AUTHOR,
 ): Promise<NoteDetailDTO> {
   requireNotePermission(viewer, 'notes:create');
+  if (input.tags) requireHuman(viewer, 'asignar etiquetas: propónlas en suggestedTags');
+
+  const template = input.template ? await getTemplate(input.template) : null;
+  if (input.template && !template) throw invalid('La plantilla no existe');
+  const metadata = await metadataColumns(input);
+  const contentMd =
+    input.contentMd ||
+    (template?.contentMd ?? '')
+      .replaceAll('{{titulo}}', input.title)
+      .replaceAll('{{fecha}}', new Date().toISOString().slice(0, 10));
+
   const index = await titleIndex();
   if (index.has(normalizeTitle(input.title))) throw new DuplicateNoteTitleError(input.title);
 
   const { id } = await insertNote(
     {
       title: input.title,
-      contentMd: input.contentMd ?? '',
+      contentMd,
+      folderId: metadata.folderId ?? null,
+      categoryId:
+        input.category === undefined ? (template?.categoryId ?? null) : (metadata.categoryId ?? null),
+      suggestedTags: metadata.suggestedTags ?? [],
       projectId: input.projectId ?? null,
       taskId: input.taskId ?? null,
       source: 'app',
@@ -612,6 +776,7 @@ export async function createNote(
     },
     author,
     input.reason || 'Creación',
+    input.tags,
   );
 
   // Every link in the vault is recomputed, not just the new note's: a title
@@ -635,6 +800,8 @@ export async function updateNote(
   await assertWritable(viewer, id);
   assertRevision(current.revision, input.expectedRevision);
   assertEditable(actorKind(viewer), current.status);
+  if (input.tags) requireHuman(viewer, 'asignar etiquetas: propónlas en suggestedTags');
+  const metadata = await metadataColumns(input);
 
   const renamed = input.title !== undefined && input.title !== current.title;
   if (renamed) {
@@ -650,11 +817,11 @@ export async function updateNote(
         contentMd: input.contentMd,
         projectId: input.projectId,
         taskId: input.taskId,
+        ...metadata,
       },
       author,
       input.reason || (renamed ? 'Renombrado' : 'Edición'),
-      db,
-      input.originAuthor,
+      { originAuthor: input.originAuthor, tags: input.tags },
     );
   } catch (error) {
     if (isUniqueViolation(error)) throw new DuplicateNoteTitleError(input.title ?? current.title);
@@ -704,6 +871,7 @@ export async function appendToNote(
 
   const target = existing ?? (await findNoteByTitle(viewer, input.title));
   if (!target) throw new NoteConflictError();
+  const metadata = await metadataColumns(input);
 
   await db.transaction(async (tx) => {
     const [current] = await tx
@@ -724,7 +892,13 @@ export async function appendToNote(
     const next = joinNoteContent(current.contentMd, input.contentMd, input.separator ?? '\n\n');
     if (next.length > NOTE_CONTENT_MAX) throw new NoteTooLargeError();
 
-    await saveNote(current, { contentMd: next }, author, input.reason || 'Contenido añadido', tx, input.originAuthor);
+    await saveNote(
+      current,
+      { contentMd: next, ...metadata },
+      author,
+      input.reason || 'Contenido añadido',
+      { executor: tx, originAuthor: input.originAuthor },
+    );
   });
 
   await rebuildLinks(target.id);
@@ -770,6 +944,9 @@ export async function upsertNoteByTitle(
       contentMd: input.contentMd,
       projectId: input.projectId,
       taskId: input.taskId,
+      folderId: input.folderId,
+      category: input.category,
+      suggestedTags: input.suggestedTags,
     },
     author,
   );

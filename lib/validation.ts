@@ -4,6 +4,7 @@ import { isValidMimeType } from '@/lib/mime';
 
 import { isAgentScope, NOTE_SCOPES } from '@/lib/agent-token';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/constants';
+import { slugifyTag } from '@/lib/notes/tags';
 import { NOTE_ACTIONS, NOTE_STATUSES } from '@/lib/notes/lifecycle';
 import { parseRecurrence } from '@/lib/recurrence';
 import { isWebhookPattern } from '@/lib/webhook';
@@ -209,7 +210,29 @@ export const noteCommentSchema = z.object({
   body: z.string().trim().min(1, 'El comentario está vacío').max(4000),
 });
 
+const tagName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .refine((value) => slugifyTag(value).length > 0, { message: 'Etiqueta no válida' });
+
+/** Where a note sits. Anyone who may write it can set these. */
+const noteMetadata = {
+  folderId: z.uuid().nullish(),
+  /** Category slug; `null` removes it. */
+  category: z.string().trim().min(1).max(60).nullish(),
+  suggestedTags: z.array(tagName).max(10).optional(),
+};
+
+/** Real tags: only a person sets them. */
+const tags = z.array(tagName).max(20).optional();
+
 export const noteCreateSchema = z.object({
+  ...noteMetadata,
+  tags,
+  /** Template id or name: fills the body when it is empty. */
+  template: z.string().trim().min(1).max(120).optional(),
   originAuthor,
   reason: changeReason,
   title: noteTitleSchema,
@@ -219,6 +242,8 @@ export const noteCreateSchema = z.object({
 });
 
 export const noteUpdateSchema = z.object({
+  ...noteMetadata,
+  tags,
   expectedRevision: expectedRevisionSchema,
   reason: changeReason,
   title: noteTitleSchema.optional(),
@@ -235,6 +260,7 @@ export const noteUpdateSchema = z.object({
  * keeps blocks apart without leaving a growing pile of blank lines.
  */
 export const noteAppendSchema = z.object({
+  ...noteMetadata,
   title: noteTitleSchema,
   contentMd: z.string().min(1, 'Hay que añadir algo de contenido').max(NOTE_CONTENT_MAX),
   separator: z.string().max(20).default('\n\n'),
@@ -254,6 +280,7 @@ export const noteAppendSchema = z.object({
  * Replacing an existing note requires `expectedRevision`.
  */
 export const noteUpsertSchema = z.object({
+  ...noteMetadata,
   title: noteTitleSchema,
   /** Required: PUT replaces the whole body, so the empty note is explicit. */
   contentMd: z.string().max(NOTE_CONTENT_MAX),
@@ -269,6 +296,10 @@ export const noteUpsertSchema = z.object({
 export const noteStatusSchema = z.enum(NOTE_STATUSES);
 
 export const noteSearchQuerySchema = z.object({
+  folderId: z.uuid().optional(),
+  /** Category slug. */
+  category: z.string().trim().min(1).max(60).optional(),
+  tag: z.string().trim().min(1).max(40).optional(),
   q: z.string().trim().min(1, 'Falta el texto a buscar').max(200),
   status: noteStatusSchema.optional(),
   projectId: z.uuid().optional(),
@@ -283,6 +314,14 @@ export const notePageQuerySchema = z.object({
 });
 
 export const noteListQuerySchema = z.object({
+  folderId: z.uuid().optional(),
+  /** Category slug. */
+  category: z.string().trim().min(1).max(60).optional(),
+  tag: z.string().trim().min(1).max(40).optional(),
+  /** Agent group (ecosystem) of the authoring agent. */
+  groupId: z.uuid().optional(),
+  /** `1`: only what waits for review. */
+  review: z.enum(['1']).optional(),
   status: noteStatusSchema.optional(),
   q: z.string().trim().max(200).optional(),
   projectId: z.uuid().optional(),
@@ -328,6 +367,26 @@ export const agentGroupUpdateSchema = z.object({
 });
 
 export const noteVisibilitySchema = z.enum(['private', 'shared', 'workspace']);
+
+const organisationName = z.string().trim().min(1, 'El nombre es obligatorio').max(80);
+
+export const noteFolderSchema = z.object({
+  name: organisationName.refine((value) => !value.includes('/'), { message: 'Sin «/»' }),
+  parentId: z.uuid().nullish(),
+});
+export const noteCategorySchema = z.object({
+  name: organisationName,
+  sortOrder: z.number().int().min(0).max(10_000).optional(),
+});
+export const noteTagSchema = z.object({
+  name: tagName,
+  aliases: z.array(tagName).max(20).optional(),
+});
+export const noteTemplateSchema = z.object({
+  name: organisationName,
+  categoryId: z.uuid().nullish(),
+  contentMd: z.string().max(NOTE_CONTENT_MAX).default(''),
+});
 
 export const noteAccessSchema = z.object({
   expectedRevision: z.number().int().min(1),

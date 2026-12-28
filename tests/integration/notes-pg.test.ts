@@ -19,7 +19,8 @@ import { db, getSql } from '@/lib/db/client';
 import { users } from '@/lib/db/schema';
 import { createAgent, createToken } from '@/lib/domain/agents';
 import { HUMAN_VIEWER } from '@/lib/domain/note-access';
-import { setNoteAccess, transitionNote } from '@/lib/domain/notes';
+import { listFolders } from '@/lib/domain/note-organization';
+import { setNoteAccess, transitionNote, updateNote } from '@/lib/domain/notes';
 import { callTool } from '@/lib/mcp';
 import type { NoteAction } from '@/lib/notes/lifecycle';
 
@@ -241,6 +242,76 @@ describe.skipIf(!url)('notes on PostgreSQL', () => {
         code: 'revision_conflict',
         details: { currentRevision: 2 },
       });
+    });
+  });
+
+  describe('organisation', () => {
+    it('lets agents choose folder and category and only suggest tags', async () => {
+      const folders = await mcp(alice, 'list_note_options', { kind: 'folders' });
+      const folderId = folders.body.folders[0].id;
+
+      const created = await mcp(alice, 'create_note', {
+        title: title('clasificada'),
+        folderId,
+        template: 'Informe',
+        suggestedTags: ['Redes', '#redes'],
+      });
+      expect(created.isError).toBe(false);
+
+      const { body } = await mcp(alice, 'get_note', { noteId: created.body.note.id });
+      expect(body.note).toMatchObject({ category: 'informe', suggestedTags: ['Redes'] });
+      expect(body.note.contentMd).toContain('## Resumen');
+      expect(body.note).not.toHaveProperty('tags');
+
+      const tagged = await patchRoute(
+        request(alice, '/x', {
+          method: 'PATCH',
+          body: JSON.stringify({ expectedRevision: body.note.revision, tags: ['redes'] }),
+        }),
+        params(created.body.note.id),
+      );
+      expect(tagged.status).toBe(403);
+    });
+
+    it('does not list the tags of notes an agent cannot read', async () => {
+      const note = await create(alice, 'etiquetada');
+      await updateNote(
+        HUMAN_VIEWER,
+        note.id,
+        { expectedRevision: note.revision, tags: [`oculta-${run}`] },
+        { type: 'human', id: reviewer.id, name: reviewer.name },
+      );
+
+      const names = async (who: TestAgent) =>
+        JSON.stringify((await mcp(who, 'list_note_options', { kind: 'tags' })).body);
+      expect(await names(alice)).toContain(`oculta-${run}`);
+      expect(await names(bob)).not.toContain(`oculta-${run}`);
+    });
+
+    it('keeps the approval when a note moves and drops it when its category changes', async () => {
+      const note = await create(alice, 'archivo');
+      await mcp(alice, 'submit_note', { noteId: note.id, expectedRevision: 1 });
+      await decide(note.id, 'start_review');
+      await decide(note.id, 'approve');
+      const human = { type: 'human' as const, id: reviewer.id, name: reviewer.name };
+      const [folder] = await listFolders();
+
+      const approved = (await mcp(alice, 'get_note', { noteId: note.id })).body.note;
+      const moved = await updateNote(
+        HUMAN_VIEWER,
+        note.id,
+        { expectedRevision: approved.revision, folderId: folder.id },
+        human,
+      );
+      expect(moved!.note).toMatchObject({ status: 'approved', version: 1 });
+
+      const changed = await updateNote(
+        HUMAN_VIEWER,
+        note.id,
+        { expectedRevision: moved!.note.revision, category: 'idea' },
+        human,
+      );
+      expect(changed!.note).toMatchObject({ status: 'draft', version: 2, approvedVersion: null });
     });
   });
 
