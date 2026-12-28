@@ -1,11 +1,14 @@
 import Link from 'next/link';
 import { Database, ShieldCheck, UserRound } from 'lucide-react';
 
+import { ObsidianSettings } from '@/components/obsidian/obsidian-settings';
 import { WebhooksSettings } from '@/components/webhooks/webhooks-settings';
 import { requireUser } from '@/lib/auth/session';
 import { getBaseUrl } from '@/lib/base-url';
 import { PASSWORD_MIN_LENGTH } from '@/lib/constants';
 import { countLabels } from '@/lib/domain/labels';
+import { HUMAN_VIEWER } from '@/lib/domain/note-access';
+import { listOrganization } from '@/lib/domain/note-organization';
 import { countProjects } from '@/lib/domain/projects';
 import { countTasks } from '@/lib/domain/tasks';
 import { listWebhooks } from '@/lib/domain/webhooks';
@@ -20,11 +23,12 @@ export default async function SettingsPage() {
 
   // Counts, not lists: this screen shows numbers, so counting in SQL avoids
   // loading every task (with its labels and project) just to read `.length`.
-  const [taskCount, projectCount, labelCount, webhooks] = await Promise.all([
+  const [taskCount, projectCount, labelCount, webhooks, organization] = await Promise.all([
     countTasks(),
     countProjects(),
     countLabels(),
     listWebhooks(),
+    listOrganization(HUMAN_VIEWER),
   ]);
 
   return (
@@ -52,6 +56,8 @@ export default async function SettingsPage() {
           <Row label="Etiquetas" value={String(labelCount)} />
         </dl>
       </section>
+
+      <ObsidianSettings organization={organization} />
 
       <WebhooksSettings initialWebhooks={webhooks} />
 

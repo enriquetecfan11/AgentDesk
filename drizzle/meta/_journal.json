@@ -78,6 +78,13 @@
       "when": 1798459497502,
       "tag": "0010_knowledge_hub",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798460970848,
+      "tag": "0011_obsidian_sync",
+      "breakpoints": true
     }
   ]
 }

@@ -67,6 +67,45 @@ services:
       retries: 5
       start_period: 30s
 
+  # Sincronización con Obsidian. No arranca salvo que se pida, con
+  #   COMPOSE_PROFILES=obsidian en .env
+  # Es el ÚNICO servicio que ve los vaults. Ver docs/obsidian.md.
+  obsidian-worker:
+    profiles: ['obsidian']
+    image: agentdesk:latest
+    restart: unless-stopped
+    # Sin el entrypoint de la imagen: las migraciones las aplica "app".
+    entrypoint: ['node', 'obsidian-worker.mjs']
+    command: []
+    user: '${OBSIDIAN_UID:-1001}:${OBSIDIAN_GID:-1001}'
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # Para que los avisos (webhooks) salgan igual que desde la app.
+      APP_BASE_URL: ${APP_BASE_URL}
+      OBSIDIAN_VAULT_PATH: /vaults/main
+      OBSIDIAN_DISCARDED_VAULT_PATH: /vaults/discarded
+    security_opt:
+      - 'no-new-privileges:true'
+    cap_drop: ['ALL']
+    read_only: true
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      - type: bind
+        source: ${OBSIDIAN_VAULT_HOST_PATH:-/srv/nvme/vault}
+        target: /vaults/main
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OBSIDIAN_DISCARDED_VAULT_HOST_PATH:-/srv/nvme/vault-discarted}
+        target: /vaults/discarded
+        bind:
+          create_host_path: false
+
 volumes:
   pgdata:
   uploads:

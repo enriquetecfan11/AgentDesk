@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import * as o from '@/lib/obsidian/schemas';
 import * as v from '@/lib/validation';
 
 type Json = Record<string, unknown>;
@@ -101,6 +102,16 @@ export function humanPaths(): Record<string, Record<string, Json>> {
   add('/api/agents/{id}/tokens', 'post', 'Crear token (secreto visible una sola vez)', { body: v.tokenCreateSchema, status: 201 });
   add('/api/tokens/{id}', 'delete', 'Revocar o eliminar token', { parameters: query('hard'), schema: ref('Ok') });
   add('/api/search', 'get', 'Buscar tareas y proyectos', { parameters: query('q') });
+  add('/api/obsidian', 'get', 'Integración con Obsidian: configuración, estado e historial');
+  add('/api/obsidian', 'patch', 'Configurar la integración con Obsidian', { body: o.settingsSchema });
+  add('/api/obsidian/rules', 'post', 'Crear regla de destino', { body: o.ruleSchema, status: 201 });
+  add('/api/obsidian/rules/{id}', 'patch', 'Cambiar la prioridad de una regla', { body: o.ruleMoveSchema });
+  add('/api/obsidian/rules/{id}', 'delete', 'Eliminar regla de destino');
+  add('/api/obsidian/jobs', 'post', 'Revisar los vaults o crear una nota desde un archivo', { body: o.vaultJobSchema, status: 202 });
+  add('/api/obsidian/files', 'get', 'Archivos sin vincular', { parameters: query('vault', 'q', 'noteId') });
+  add('/api/notes/{id}/obsidian', 'get', 'Estado de sincronización de una nota');
+  add('/api/notes/{id}/obsidian', 'post', 'Exportar, vincular, sincronizar o resolver', { body: o.noteSyncSchema, status: 202 });
+  add('/api/notes/{id}/obsidian', 'delete', 'Desvincular sin tocar el archivo');
   add('/api/webhooks', 'get', 'Lista de webhooks');
   add('/api/webhooks', 'post', 'Crear webhook', { body: v.webhookCreateSchema, status: 201 });
   add('/api/webhooks/{id}', 'get', 'Detalle de webhook');

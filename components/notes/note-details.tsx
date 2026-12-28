@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { FilterSelect } from '@/components/notes/filter-select';
 import { NoteAccessDialog } from '@/components/notes/note-access-dialog';
 import { NoteComments, VersionHistory } from '@/components/notes/note-review';
+import { NoteSync } from '@/components/notes/note-sync';
 import { Input } from '@/components/ui/input';
 import { formatTimestamp } from '@/lib/dates';
 import { NOTE_STATUS_LABELS } from '@/lib/notes/lifecycle';
@@ -37,6 +38,7 @@ export function NoteDetails({
   onComment,
   onOpenNote,
   onCreateNote,
+  onSynced,
 }: {
   detail: NoteDetailDTO;
   organization: NoteOrganizationDTO;
@@ -46,6 +48,7 @@ export function NoteDetails({
   onComment: (body: string) => Promise<boolean>;
   onOpenNote: (id: string) => void;
   onCreateNote: (title: string) => void;
+  onSynced: () => void;
 }) {
   const { note } = detail;
   const locked = note.status === 'archived' || note.status === 'discarded';
@@ -195,6 +198,10 @@ export function NoteDetails({
             </ul>
           </div>
         )}
+      </Section>
+
+      <Section title="Obsidian">
+        <NoteSync note={note} onChanged={onSynced} />
       </Section>
 
       <Section title={`Comentarios (${detail.reviews.length})`}>

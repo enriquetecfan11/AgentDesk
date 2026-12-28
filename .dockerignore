@@ -15,4 +15,7 @@ coverage
 *.md
 migrate.mjs
 reset-password.mjs
+obsidian-worker.mjs
 tsconfig.tsbuildinfo
+.testenv
+screenshots

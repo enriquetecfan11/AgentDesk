@@ -12,7 +12,12 @@ export const dynamic = 'force-dynamic';
  * Notas: the knowledge hub. The first page comes with the document; filtering
  * and search are asked to the server from there on.
  */
-export default async function NotesPage() {
+export default async function NotesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ note?: string }>;
+}) {
+  const { note } = await searchParams;
   const [page, counts, titles, organization, projects, agents, groups] = await Promise.all([
     listNotesPage(HUMAN_VIEWER),
     countByStatus(HUMAN_VIEWER),
@@ -32,6 +37,7 @@ export default async function NotesPage() {
         projects={projects}
         agents={agents}
         groups={groups}
+        initialNoteId={note}
       />
     </div>
   );

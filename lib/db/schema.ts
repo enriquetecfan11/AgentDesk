@@ -16,6 +16,7 @@ import {
   uniqueIndex,
   uuid,
   type AnyPgColumn,
+  doublePrecision,
 } from 'drizzle-orm/pg-core';
 
 // ---------------------------------------------------------------------------
@@ -829,3 +830,113 @@ export type ApiToken = typeof apiTokens.$inferSelect;
 export type ActivityEntry = typeof activityLog.$inferSelect;
 export type SavedView = typeof savedViews.$inferSelect;
 export type Webhook = typeof webhooks.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Obsidian synchronisation. The web app only reads and writes these tables;
+// files are touched by the worker alone.
+// ---------------------------------------------------------------------------
+
+export const obsidianSettings = pgTable('obsidian_settings', {
+  // A single row.
+  id: integer('id').primaryKey().default(1),
+  enabled: boolean('enabled').notNull().default(false),
+  scanIntervalSeconds: integer('scan_interval_seconds').notNull().default(60),
+  mainDefaultDir: text('main_default_dir').notNull().default('AgentDesk'),
+  discardedDefaultDir: text('discarded_default_dir').notNull().default(''),
+  workerSeenAt: timestamp('worker_seen_at', { withTimezone: true }),
+  workerInfo: jsonb('worker_info'),
+  updatedAt,
+});
+
+export const obsidianRules = pgTable('obsidian_rules', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sortOrder: integer('sort_order').notNull().default(0),
+  vault: text('vault').$type<'main' | 'discarded'>().notNull(),
+  directory: text('directory').notNull(),
+  folderId: uuid('folder_id').references(() => noteFolders.id, { onDelete: 'cascade' }),
+  categoryId: uuid('category_id').references(() => noteCategories.id, { onDelete: 'cascade' }),
+  tagId: uuid('tag_id').references(() => noteTags.id, { onDelete: 'cascade' }),
+  createdAt,
+});
+
+export const obsidianLinks = pgTable(
+  'obsidian_links',
+  {
+    noteId: uuid('note_id')
+      .primaryKey()
+      .references(() => notes.id, { onDelete: 'cascade' }),
+    vault: text('vault').$type<'main' | 'discarded'>().notNull(),
+    path: text('path').notNull(),
+    syncedVersion: integer('synced_version').notNull().default(0),
+    syncedHash: text('synced_hash').notNull().default(''),
+    syncedAt: timestamp('synced_at', { withTimezone: true }),
+    state: text('state')
+      .$type<'synced' | 'conflict' | 'missing' | 'duplicate' | 'error'>()
+      .notNull()
+      .default('synced'),
+    message: text('message'),
+    externalHash: text('external_hash'),
+    externalContent: text('external_content'),
+  },
+  (t) => [uniqueIndex('obsidian_links_path_unique').on(t.vault, sql`lower(${t.path})`)],
+);
+
+/** What the last scan saw: ids and hashes, never contents. */
+export const obsidianFiles = pgTable(
+  'obsidian_files',
+  {
+    vault: text('vault').$type<'main' | 'discarded'>().notNull(),
+    path: text('path').notNull(),
+    size: integer('size').notNull(),
+    mtimeMs: doublePrecision('mtime_ms').notNull(),
+    ctimeMs: doublePrecision('ctime_ms').notNull(),
+    hash: text('hash').notNull(),
+    noteId: text('note_id'),
+    invalidId: boolean('invalid_id').notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.vault, t.path] }), index('obsidian_files_note_idx').on(t.noteId)],
+);
+
+export const obsidianJobs = pgTable(
+  'obsidian_jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    type: text('type').notNull(),
+    noteId: uuid('note_id'),
+    payload: jsonb('payload').notNull().default({}),
+    status: text('status')
+      .$type<'queued' | 'running' | 'succeeded' | 'failed'>()
+      .notNull()
+      .default('queued'),
+    attempts: integer('attempts').notNull().default(0),
+    runAfter: timestamp('run_after', { withTimezone: true }).notNull().defaultNow(),
+    // The same request made twice while pending is one job.
+    dedupeKey: text('dedupe_key').notNull(),
+    error: text('error'),
+    requestedBy: text('requested_by').notNull(),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [
+    uniqueIndex('obsidian_jobs_pending_unique')
+      .on(t.dedupeKey)
+      .where(sql`${t.status} in ('queued', 'running')`),
+    index('obsidian_jobs_queue_idx').on(t.status, t.runAfter),
+    index('obsidian_jobs_note_idx').on(t.noteId, t.createdAt),
+  ],
+);
+
+export const obsidianLog = pgTable(
+  'obsidian_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    level: text('level').$type<'info' | 'error'>().notNull(),
+    action: text('action').notNull(),
+    message: text('message').notNull(),
+    noteId: uuid('note_id'),
+    vault: text('vault').$type<'main' | 'discarded'>(),
+    path: text('path'),
+    createdAt,
+  },
+  (t) => [index('obsidian_log_created_idx').on(t.createdAt)],
+);

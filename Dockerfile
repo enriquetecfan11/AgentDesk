@@ -34,7 +34,13 @@ RUN npx esbuild scripts/migrate.ts \
  && npx esbuild scripts/reset-password.ts \
       --bundle --platform=node --target=node22 --format=esm \
       --external:@node-rs/argon2 \
-      --outfile=reset-password.mjs
+      --outfile=reset-password.mjs \
+ && npx esbuild scripts/obsidian-worker.ts \
+      --bundle --platform=node --target=node22 --format=esm \
+      --conditions=react-server \
+      --external:@node-rs/argon2 \
+      --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" \
+      --outfile=obsidian-worker.mjs
 
 RUN npm run build
 
@@ -56,6 +62,7 @@ COPY --from=build --chown=nextjs:nodejs /app/public ./public
 COPY --from=build --chown=nextjs:nodejs /app/drizzle ./drizzle
 COPY --from=build --chown=nextjs:nodejs /app/migrate.mjs ./migrate.mjs
 COPY --from=build --chown=nextjs:nodejs /app/reset-password.mjs ./reset-password.mjs
+COPY --from=build --chown=nextjs:nodejs /app/obsidian-worker.mjs ./obsidian-worker.mjs
 COPY --from=build --chown=nextjs:nodejs /app/mcp ./mcp
 COPY --chown=nextjs:nodejs docker/entrypoint.sh ./entrypoint.sh
 

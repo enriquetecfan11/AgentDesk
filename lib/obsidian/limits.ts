@@ -1,0 +1,1 @@
+export const NOTE_REVISION_MAX = 2_147_483_647;

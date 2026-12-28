@@ -63,6 +63,7 @@ export function NotesWorkspace({
   projects,
   agents,
   groups,
+  initialNoteId,
 }: {
   initialPage: ListPage;
   initialOverview: Overview;
@@ -70,6 +71,7 @@ export function NotesWorkspace({
   projects: ProjectDTO[];
   agents: AgentDTO[];
   groups: AgentGroupDTO[];
+  initialNoteId?: string;
 }) {
   const wide = useWideScreen();
   const [page, setPage] = useState(initialPage);
@@ -78,7 +80,9 @@ export function NotesWorkspace({
   const [filters, setFilters] = useState<Filters>({});
   const [query, setQuery] = useState('');
   const [listState, setListState] = useState<'ready' | 'loading' | 'error'>('ready');
-  const [selectedId, setSelectedId] = useState<string | null>(initialPage.notes[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialNoteId ?? initialPage.notes[0]?.id ?? null,
+  );
   const [detail, setDetail] = useState<NoteDetailDTO | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -88,7 +92,7 @@ export function NotesWorkspace({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [pane, setPane] = useState<'list' | 'editor'>('list');
+  const [pane, setPane] = useState<'list' | 'editor'>(initialNoteId ? 'editor' : 'list');
   // The last state received of each note: what writes are based on.
   const known = useRef(new Map<string, NoteDetailDTO['note']>());
   // Writes run one at a time, so the editor never conflicts with itself.
@@ -181,6 +185,12 @@ export function NotesWorkspace({
     setSelectedId(id);
     setPane('editor');
   }, []);
+
+  // The worker, or an export decision, changed the note behind this screen.
+  const reloadSynced = useCallback(() => {
+    setAttempt((count) => count + 1);
+    void refresh();
+  }, [refresh]);
 
   const noteIndex = useMemo(() => {
     const index = new Map<string, NoteRef>();
@@ -657,6 +667,7 @@ export function NotesWorkspace({
             organization={organization}
             projects={projects}
             onMetadata={changeMetadata}
+            onSynced={reloadSynced}
             onAccessChange={changeAccess}
             onComment={commentSelected}
             onOpenNote={(id) => {
