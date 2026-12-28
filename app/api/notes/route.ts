@@ -1,7 +1,8 @@
 import { HttpError, json, parseJson, requireApiUser, route } from '@/lib/api/http';
 import { noteFiltersFromUrl } from '@/lib/api/query';
 import { logActivity } from '@/lib/domain/activity';
-import { createNote, DuplicateNoteTitleError, listNotesPage } from '@/lib/domain/notes';
+import { recentSince } from '@/lib/domain/note-overview';
+import { createNote, DuplicateNoteTitleError, listNotesPage, NOTE_SORTS } from '@/lib/domain/notes';
 import { HUMAN_VIEWER } from '@/lib/domain/note-access';
 import { noteCreateSchema } from '@/lib/validation';
 
@@ -12,14 +13,30 @@ export const dynamic = 'force-dynamic';
  * GET /api/notes
  *
  * Filters: `q`, `projectId`, `authorType`, `authorId`, `limit`, `offset`.
+ * Screen-only options: `sort`, `favorite=1`, `recent=1`.
  * The response includes `total` and `nextOffset` alongside the page.
  */
 export async function GET(request: Request) {
   return route(async () => {
-    await requireApiUser();
+    const user = await requireApiUser();
 
     const { filters, limit, offset } = noteFiltersFromUrl(request.url);
-    return json(await listNotesPage(HUMAN_VIEWER, filters, limit, offset));
+    // Options of the app's own screens: the agent API does not take them.
+    const params = new URL(request.url).searchParams;
+    const sort = NOTE_SORTS.find((candidate) => candidate === params.get('sort'));
+    return json(
+      await listNotesPage(
+        HUMAN_VIEWER,
+        {
+          ...filters,
+          sort,
+          favoriteOf: params.get('favorite') === '1' ? user.id : undefined,
+          updatedSince: params.get('recent') === '1' ? recentSince() : undefined,
+        },
+        limit,
+        offset,
+      ),
+    );
   });
 }
 

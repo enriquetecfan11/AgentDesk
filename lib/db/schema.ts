@@ -459,6 +459,21 @@ export const noteTagLinks = pgTable(
   (t) => [primaryKey({ columns: [t.noteId, t.tagId] }), index('note_tag_links_tag_idx').on(t.tagId)],
 );
 
+/** A person's starred notes. A view preference: it never touches the note. */
+export const noteFavorites = pgTable(
+  'note_favorites',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    noteId: uuid('note_id')
+      .notNull()
+      .references(() => notes.id, { onDelete: 'cascade' }),
+    createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.noteId] })],
+);
+
 // Resolved [[wiki links]] between notes, rebuilt whenever a note is saved.
 export const noteLinks = pgTable(
   'note_links',

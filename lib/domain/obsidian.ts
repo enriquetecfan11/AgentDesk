@@ -95,6 +95,16 @@ function statusOf(
   return link.syncedVersion === version ? 'synced' : 'pending';
 }
 
+/** The sync state of every linked note, for the list's indicators. */
+export async function listSyncStatuses(): Promise<Record<string, SyncStatus>> {
+  const rows = await db
+    .select({ link: obsidianLinks, version: notes.version })
+    .from(obsidianLinks)
+    .innerJoin(notes, eq(notes.id, obsidianLinks.noteId));
+
+  return Object.fromEntries(rows.map((row) => [row.link.noteId, statusOf(row.link, row.version)]));
+}
+
 // ---------------------------------------------------------------------------
 // One note
 // ---------------------------------------------------------------------------

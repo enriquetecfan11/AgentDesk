@@ -85,6 +85,13 @@
       "when": 1798460970848,
       "tag": "0011_obsidian_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798461030848,
+      "tag": "0012_note_favorites",
+      "breakpoints": true
     }
   ]
 }

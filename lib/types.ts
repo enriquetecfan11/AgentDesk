@@ -5,6 +5,7 @@
  * This is the contract the UI codes against, so the domain layer is free to
  * change how it reads the database.
  */
+import type { SyncStatus } from '@/lib/obsidian/types';
 import type { NoteStatus } from '@/lib/notes/lifecycle';
 import type {
   ApprovalStatusValue,
@@ -221,6 +222,18 @@ export type NoteListItemDTO = {
   outgoingCount: number;
   /** Notes that link to this one. */
   backlinkCount: number;
+};
+
+/** What the knowledge hub shows whatever the list is filtered by. */
+export type NoteOverviewDTO = {
+  counts: Record<string, number>;
+  titles: NoteRef[];
+  /** Ids the signed-in person starred. */
+  favorites: string[];
+  mine: number;
+  recent: number;
+  /** Only notes linked to a vault file appear. */
+  sync: Record<string, SyncStatus>;
 };
 
 export type NoteReviewDTO = {

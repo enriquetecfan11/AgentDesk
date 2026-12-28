@@ -44,7 +44,7 @@ export function humanPaths(): Record<string, Record<string, Json>> {
     ['notes', 'note', 'Note', v.noteCreateSchema, v.noteUpdateSchema],
     ['agents', 'agent', 'Agent', v.agentCreateSchema, v.agentUpdateSchema],
   ] as const) {
-    const parameters = resource === 'tasks' ? taskQueries : resource === 'projects' ? query('includeArchived') : resource === 'notes' ? query('q', 'projectId', 'authorType', 'authorId', 'status', 'review', 'folderId', 'category', 'tag', 'groupId', 'limit', 'offset') : query('archived');
+    const parameters = resource === 'tasks' ? taskQueries : resource === 'projects' ? query('includeArchived') : resource === 'notes' ? query('q', 'projectId', 'authorType', 'authorId', 'status', 'review', 'folderId', 'category', 'tag', 'groupId', 'sort', 'favorite', 'recent', 'limit', 'offset') : query('archived');
     add(`/api/${resource}`, 'get', `Lista de ${resource}`, { schema: resource === 'notes' ? list(resource, 'NoteListItem') : list(resource, model), parameters });
     add(`/api/${resource}`, 'post', `Crear ${singular}`, { body: create, schema: envelope(singular, model), status: 201 });
     // Detail responses may include additional related entities (subtasks, links, tokens…).
@@ -78,7 +78,9 @@ export function humanPaths(): Record<string, Record<string, Json>> {
   add('/api/notes/{id}/transitions', 'post', 'Revisar, archivar, descartar o restaurar', { body: v.noteTransitionSchema });
   add('/api/notes/{id}/reviews', 'post', 'Comentario de revisión para el agente', { body: v.noteCommentSchema, status: 201 });
   add('/api/notes/{id}/versions', 'get', 'Historial de versiones');
-  add('/api/notes/overview', 'get', 'Recuento por estado y títulos de las notas');
+  add('/api/notes/overview', 'get', 'Recuentos, títulos, favoritas y sincronización de las notas');
+  add('/api/notes/{id}/favorite', 'put', 'Marcar una nota como favorita');
+  add('/api/notes/{id}/favorite', 'delete', 'Quitar una nota de favoritas');
   add('/api/notes/organization', 'get', 'Carpetas, categorías, etiquetas y plantillas');
   const kind = { name: 'kind', in: 'path', required: true, schema: { type: 'string', enum: ['folders', 'categories', 'tags', 'templates'] } };
   add('/api/notes/organization/{kind}', 'post', 'Crear carpeta, categoría, etiqueta o plantilla', { parameters: [kind], status: 201 });

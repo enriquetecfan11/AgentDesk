@@ -1,11 +1,12 @@
 import 'server-only';
 
-import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 
 import { db } from '@/lib/db/client';
 import {
   agents,
   noteCategories,
+  noteFavorites,
   noteLinks,
   noteReviews,
   noteTagLinks,
@@ -163,6 +164,9 @@ function toRef(row: { id: string; title: string }): NoteRef {
 // Reads
 // ---------------------------------------------------------------------------
 
+export const NOTE_SORTS = ['updated', 'created', 'title'] as const;
+export type NoteSort = (typeof NOTE_SORTS)[number];
+
 export type NoteFilters = {
   search?: string;
   projectId?: string;
@@ -176,6 +180,11 @@ export type NoteFilters = {
   tag?: string;
   /** Agent group of the authoring agent. */
   groupId?: string;
+  /** Only the notes this person starred. */
+  favoriteOf?: string;
+  updatedSince?: Date;
+  /** Without it: relevance when searching, otherwise last modified. */
+  sort?: NoteSort;
   limit?: number;
   offset?: number;
 };
@@ -222,6 +231,10 @@ async function filterConditions(viewer: NoteViewer, filters: NoteFilters) {
           sql`${notes.authorId} in (select ${agents.id} from ${agents} where ${agents.groupId} = ${filters.groupId})`,
         )
       : undefined,
+    filters.favoriteOf
+      ? sql`exists (select 1 from ${noteFavorites} where ${noteFavorites.noteId} = ${notes.id} and ${noteFavorites.userId} = ${filters.favoriteOf})`
+      : undefined,
+    filters.updatedSince ? gte(notes.updatedAt, filters.updatedSince) : undefined,
     filters.search ? sql`${searchVector} @@ ${searchQuery(filters.search)}` : undefined,
   ].filter((condition) => condition !== undefined);
 }
@@ -275,9 +288,11 @@ export async function listNotes(
     .leftJoin(noteCategories, eq(notes.categoryId, noteCategories.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(
-      ...(filters.search
+      ...(filters.search && !filters.sort
         ? [desc(sql`ts_rank(${searchVector}, ${searchQuery(filters.search)})`)]
         : []),
+      ...(filters.sort === 'title' ? [asc(sql`lower(${notes.title})`)] : []),
+      ...(filters.sort === 'created' ? [desc(notes.createdAt)] : []),
       desc(notes.updatedAt),
       asc(notes.id),
     )

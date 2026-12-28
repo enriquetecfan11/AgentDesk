@@ -1,9 +1,11 @@
 import { NotesWorkspace } from '@/components/notes/notes-workspace';
 import { listAgentGroups } from '@/lib/domain/agent-groups';
 import { listAgents } from '@/lib/domain/agents';
+import { requireUser } from '@/lib/auth/session';
 import { HUMAN_VIEWER } from '@/lib/domain/note-access';
 import { listOrganization } from '@/lib/domain/note-organization';
-import { countByStatus, listNotesPage, listNoteTitles } from '@/lib/domain/notes';
+import { getNoteOverview } from '@/lib/domain/note-overview';
+import { listNotesPage } from '@/lib/domain/notes';
 import { listProjects } from '@/lib/domain/projects';
 
 export const dynamic = 'force-dynamic';
@@ -18,10 +20,10 @@ export default async function NotesPage({
   searchParams: Promise<{ note?: string }>;
 }) {
   const { note } = await searchParams;
-  const [page, counts, titles, organization, projects, agents, groups] = await Promise.all([
+  const user = await requireUser();
+  const [page, overview, organization, projects, agents, groups] = await Promise.all([
     listNotesPage(HUMAN_VIEWER),
-    countByStatus(HUMAN_VIEWER),
-    listNoteTitles(HUMAN_VIEWER),
+    getNoteOverview(user.id),
     listOrganization(HUMAN_VIEWER),
     listProjects(),
     listAgents(),
@@ -32,7 +34,7 @@ export default async function NotesPage({
     <div className="h-full">
       <NotesWorkspace
         initialPage={page}
-        initialOverview={{ counts, titles }}
+        initialOverview={overview}
         initialOrganization={organization}
         projects={projects}
         agents={agents}
