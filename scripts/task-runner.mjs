@@ -106,6 +106,7 @@ const DRY_SKIP = new Set([
   'create_subtask',
   'propose_delegation',
   'request_approval',
+  'consume_approval',
   'complete_task',
   'fail_task',
   'update_task_status',
@@ -187,8 +188,9 @@ function pendingDecision(approvals) {
     (approval) => approval.tool === 'propose_delegation' || approval.tool === EXECUTE_TOOL,
   );
 
-  // La más reciente manda: si hay varias, la última decisión es la vigente.
-  return mine[mine.length - 1] ?? null;
+  // Vienen con las pendientes primero y luego de la más nueva a la más vieja.
+  // Una aprobación ya gastada no autoriza nada.
+  return mine.find((approval) => !approval.consumed) ?? null;
 }
 
 async function work(taskId) {
@@ -220,8 +222,13 @@ async function work(taskId) {
   }
 
   if (approval?.decision === 'approved') {
-    const approved = approval.payloadEdited ?? approval.payload;
     log(`  aprobada «${approval.tool}»: ejecuto`);
+    // Se gasta antes de actuar: si dos pasadas coinciden, solo una ejecuta.
+    const spent =
+      approval.tool === 'propose_delegation'
+        ? null
+        : await call('consume_approval', { approvalId: approval.id });
+    const approved = spent?.payload ?? approval.payloadEdited ?? approval.payload;
 
     await call('append_log', { taskId, message: `Aprobado «${approval.tool}». Empiezo.` });
     const output = await execute(approved);
@@ -257,10 +264,9 @@ async function work(taskId) {
     tool: plan.tool,
     title: `Ejecutar «${task.title}»`,
     summary: `Propuesta automática del runner: ${plan.reason}.`,
+    // Sin idempotencyKey: el servidor ya reutiliza una petición pendiente
+    // idéntica, y una clave fija devolvería la aprobación ya gastada.
     payload: plan.payload,
-    // Una pasada que reintenta tras un corte no debe abrir una segunda
-    // petición idéntica: la clave devuelve la que ya existe.
-    idempotencyKey: `runner:${plan.tool}:${taskId}`,
   });
   log('  permiso pedido; esperando tu decisión');
   return 'requested';

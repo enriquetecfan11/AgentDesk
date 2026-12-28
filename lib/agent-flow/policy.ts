@@ -80,6 +80,19 @@ export type GateDecision = {
   reason: string;
 };
 
+/**
+ * Names AgentDesk itself acts on. `request_approval` may not use them.
+ */
+export const RESERVED_OPERATIONS: readonly string[] = [
+  ...MCP_TOOLS,
+  'create_task',
+  'update_task',
+  'delete_task',
+  'delete_note',
+  'update_delegation',
+  'consume_approval',
+];
+
 export function isMcpTool(value: string): value is McpToolName {
   return (MCP_TOOLS as readonly string[]).includes(value);
 }

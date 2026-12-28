@@ -7,6 +7,7 @@ import { toolRisk } from '@/lib/agent-flow/policy';
 import type { ApprovalStatusValue, RiskLevelValue, TaskStatusValue } from '@/lib/constants';
 import { db } from '@/lib/db/client';
 import { agents, approvals, tasks, users } from '@/lib/db/schema';
+import { conflict } from '@/lib/domain/errors';
 import { emitEvent } from '@/lib/domain/events';
 import { createDelegation } from '@/lib/domain/delegations';
 import { serializeApproval } from '@/lib/domain/serialize';
@@ -151,6 +152,61 @@ export type CreateApprovalInput = ApprovalRequestInput & {
   risk?: RiskLevelValue;
 };
 
+const jsonb = (value: unknown) => sql`${JSON.stringify(value ?? {})}::text::jsonb`;
+
+export type ApprovalMatch = {
+  agentId: string;
+  taskId: string;
+  tool: string;
+  payload: Record<string, unknown>;
+};
+
+/** Approved, unused and still inside its window. */
+const SPENDABLE = sql`status = 'approved' and consumed_at is null and expires_at > now()`;
+
+/**
+ * Spends the approval that covers exactly this action, if there is one.
+ *
+ * A single statement with a row lock: two identical calls racing each other
+ * cannot both win. What has to match is what the person approved, so their
+ * edited arguments win over the ones the agent sent.
+ */
+export async function consumeApproval(match: ApprovalMatch): Promise<boolean> {
+  const rows = await db.execute(sql`
+    update approvals set consumed_at = now(), updated_at = now()
+    where id = (
+      select id from approvals
+      where agent_id = ${match.agentId}::uuid
+        and task_id = ${match.taskId}::uuid
+        and tool = ${match.tool}
+        and ${SPENDABLE}
+        and coalesce(payload_edited, payload) = ${jsonb(match.payload)}
+      order by decided_at desc
+      limit 1
+      for update skip locked
+    )
+    and consumed_at is null
+    returning id
+  `);
+  return rows.length > 0;
+}
+
+/**
+ * For actions the agent carries out itself: it declares that it is about to,
+ * and gets a yes exactly once.
+ */
+export async function consumeApprovalById(
+  id: string,
+  agentId: string,
+): Promise<ApprovalDTO | null> {
+  const rows = await db.execute(sql`
+    update approvals set consumed_at = now(), updated_at = now()
+    where id = ${id}::uuid and agent_id = ${agentId}::uuid and ${SPENDABLE}
+    returning id
+  `);
+  return rows.length > 0 ? getApproval(id) : null;
+}
+
 /**
  * Parks an action.
  *
@@ -171,8 +227,35 @@ export async function createApproval(input: CreateApprovalInput): Promise<Approv
       )
       .limit(1);
 
-    if (existing) return hydrate(existing);
+    if (existing) {
+      const row = existing.approval;
+      const [same] = await db
+        .select({ id: approvals.id })
+        .from(approvals)
+        .where(and(eq(approvals.id, row.id), sql`${approvals.payload} = ${jsonb(input.payload)}`));
+      // The key identifies one request. Reused for another, it would hand back
+      // a decision about something else.
+      if (!same || row.taskId !== input.taskId || row.tool !== input.tool) {
+        throw conflict('Esa idempotencyKey ya se usó para una petición distinta');
+      }
+      return hydrate(existing);
+    }
   }
+
+  // An identical request still waiting is the same question: do not ask twice.
+  await expireApprovals();
+  const [waiting] = await baseQuery()
+    .where(
+      and(
+        eq(approvals.status, 'pending'),
+        eq(approvals.agentId, input.agentId),
+        eq(approvals.taskId, input.taskId),
+        eq(approvals.tool, input.tool),
+        sql`${approvals.payload} = ${jsonb(input.payload)}`,
+      ),
+    )
+    .limit(1);
+  if (waiting) return hydrate(waiting);
 
   const ttl = getEnv().AGENTDESK_APPROVAL_TTL_SECONDS;
 

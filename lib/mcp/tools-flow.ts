@@ -6,7 +6,17 @@ import { approvalDecisionFor } from '@/lib/agent-flow/lease';
 import { agentActivityActor } from '@/lib/auth/agent';
 import { TASK_STATUSES } from '@/lib/constants';
 import { logActivity } from '@/lib/domain/activity';
-import { listApprovalsForTask } from '@/lib/domain/approvals';
+import { consumeApprovalById, listApprovalsForTask } from '@/lib/domain/approvals';
+import {
+  assertCanClaim,
+  assertCanModifyTask,
+  assertCanPropose,
+  assertExternalTool,
+  assertLease,
+  authorizeAction,
+  park,
+  parkedResult,
+} from '@/lib/domain/authorization';
 import {
   claimNextTask,
   claimTask,
@@ -18,11 +28,10 @@ import { addTaskComment, listTaskComments } from '@/lib/domain/comments';
 import { appendRunLogs, createArtifact, listRuns, updateRun } from '@/lib/domain/runs';
 import { createTask, getSubtasks, listTasks, updateTask } from '@/lib/domain/tasks';
 import {
-  gateOrPark,
+  artifactRunId,
   loadTask,
-  parkedResult,
+  ownRun,
   parseArgs,
-  requireLease,
   requireScope,
   runForTask,
   taskBrief,
@@ -155,6 +164,7 @@ const getTaskTool: ToolDefinition = {
         // ones you sent.
         payloadEdited: approval.payloadEdited,
         reason: approval.reason,
+        consumed: approval.consumedAt !== null,
         decidedAt: approval.decidedAt,
         expiresAt: approval.expiresAt,
       })),
@@ -235,7 +245,9 @@ const claimTaskTool: ToolDefinition = {
     const { taskId } = parseArgs(claimTaskArgs, raw);
     const task = await loadTask(taskId);
 
-    const decision = await gateOrPark(ctx, 'claim_task', task, {
+    await assertCanClaim(task, ctx.actor);
+    const decision = await authorizeAction(ctx.actor, task, {
+      action: 'claim_task',
       title: `Tomar la tarea «${task.title}»`,
       payload: { taskId },
     });
@@ -300,13 +312,17 @@ const updateTaskStatusTool: ToolDefinition = {
     const args = parseArgs(updateStatusArgs, raw);
     const task = await loadTask(args.taskId);
 
-    const decision = await gateOrPark(ctx, 'update_task_status', task, {
+    assertCanModifyTask(task, ctx.actor);
+    const decision = await authorizeAction(ctx.actor, task, {
+      action: 'update_task_status',
       title: `Pasar «${task.title}» a ${args.status}`,
       payload: { taskId: args.taskId, status: args.status, note: args.note ?? null },
     });
     if (decision.parked) return parkedResult(decision.parked);
 
-    requireLease(task, ctx.actor);
+    // An approval stands in for the lease: the wait for a person usually
+    // outlasts it.
+    if (!decision.approved) assertLease(task, ctx.actor);
 
     const updated = await updateTask(args.taskId, { status: args.status });
     if (!updated) throw new ToolError(`No existe la tarea ${args.taskId}`);
@@ -391,7 +407,9 @@ const appendLogTool: ToolDefinition = {
       throw new ToolError('Dime en qué tarea (taskId) o en qué run (runId) quieres escribir');
     }
 
-    const runId = args.runId ?? (await runForTask(args.taskId!, ctx.actor)).id;
+    const runId = args.runId
+      ? (await ownRun(args.runId, ctx.actor)).id
+      : (await runForTask(args.taskId!, ctx.actor)).id;
     const logs = await appendRunLogs(runId, [
       { level: args.level ?? 'info', message: args.message },
     ]);
@@ -430,7 +448,7 @@ const attachArtifactTool: ToolDefinition = {
   run: async (ctx: ToolContext, raw) => {
     const args = parseArgs(attachArtifactArgs, raw);
 
-    const runId = args.runId ?? (args.taskId ? (await runForTask(args.taskId, ctx.actor)).id : null);
+    const runId = await artifactRunId(args, ctx.actor);
     const artifact = await createArtifact({ ...args, runId });
 
     if (args.taskId) await renewLease(args.taskId, ctx.actor.agentId);
@@ -473,7 +491,9 @@ const createSubtaskTool: ToolDefinition = {
     const args = parseArgs(createSubtaskArgs, raw);
     const parent = await loadTask(args.parentTaskId);
 
-    const decision = await gateOrPark(ctx, 'create_subtask', parent, {
+    assertCanModifyTask(parent, ctx.actor);
+    const decision = await authorizeAction(ctx.actor, parent, {
+      action: 'create_subtask',
       title: `Crear la subtarea «${args.title}»`,
       payload: { ...args },
     });
@@ -541,7 +561,13 @@ const proposeDelegationTool: ToolDefinition = {
     const args = parseArgs(proposeDelegationArgs, raw);
     const task = await loadTask(args.taskId);
 
-    const decision = await gateOrPark(ctx, 'propose_delegation', task, {
+    assertCanPropose(task, ctx.actor);
+
+    // Always parked, never consumed here: AgentDesk creates the delegation when
+    // the person approves.
+    const approval = await park(ctx.actor, task, {
+      operation: 'propose_delegation',
+      risk: 'high',
       title: args.title,
       summary: args.summary ?? null,
       payload: {
@@ -552,16 +578,11 @@ const proposeDelegationTool: ToolDefinition = {
       },
     });
 
-    // `propose_delegation` is high risk, so the gate always parks it. The
-    // branch is here so a future policy change cannot silently turn a proposal
-    // into a delegation nobody approved.
-    if (!decision.parked) {
-      throw new ToolError('Una delegación siempre necesita aprobación humana');
-    }
-
-    return parkedResult(decision.parked);
+    return parkedResult(approval);
   },
 };
+
+// ---------------------------------------------------------------------------
 
 const requestApprovalArgs = z.object({
   taskId: uuid,
@@ -604,19 +625,45 @@ const requestApprovalTool: ToolDefinition = {
     const args = parseArgs(requestApprovalArgs, raw);
     const task = await loadTask(args.taskId);
 
-    const decision = await gateOrPark(ctx, 'request_approval', task, {
-      tool: args.tool,
+    assertExternalTool(args.tool);
+    assertCanPropose(task, ctx.actor);
+
+    const approval = await park(ctx.actor, task, {
+      operation: args.tool,
+      risk: 'high',
       title: args.title,
       summary: args.summary ?? null,
       payload: args.payload ?? {},
       idempotencyKey: args.idempotencyKey ?? null,
     });
 
-    if (!decision.parked) {
-      throw new ToolError('request_approval siempre crea una aprobación');
-    }
+    return parkedResult(approval);
+  },
+};
 
-    return parkedResult(decision.parked);
+const consumeApprovalArgs = z.object({ approvalId: uuid });
+
+const consumeApprovalTool: ToolDefinition = {
+  name: 'consume_approval',
+  description:
+    'Gasta una aprobación de una acción externa justo antes de ejecutarla. Solo funciona una ' +
+    'vez: si falla, no la ejecutes. Usa el payload que devuelve.',
+  inputSchema: {
+    type: 'object',
+    properties: { approvalId: { type: 'string' } },
+    required: ['approvalId'],
+    additionalProperties: false,
+  },
+  schema: consumeApprovalArgs,
+  gatedAs: null,
+  scope: 'tasks:write',
+  run: async (ctx: ToolContext, raw) => {
+    const { approvalId } = parseArgs(consumeApprovalArgs, raw);
+    const approval = await consumeApprovalById(approvalId, ctx.actor.agentId);
+    if (!approval) {
+      throw new ToolError('Esa aprobación no está disponible: no es tuya, no está aprobada, caducó o ya se usó');
+    }
+    return { approvalId, tool: approval.tool, payload: approval.payloadEdited ?? approval.payload };
   },
 };
 
@@ -652,13 +699,15 @@ const completeTaskTool: ToolDefinition = {
     const args = parseArgs(completeTaskArgs, raw);
     const task = await loadTask(args.taskId);
 
-    const decision = await gateOrPark(ctx, 'complete_task', task, {
+    assertCanModifyTask(task, ctx.actor);
+    const decision = await authorizeAction(ctx.actor, task, {
+      action: 'complete_task',
       title: `Cerrar «${task.title}»`,
       payload: { taskId: args.taskId, output: args.output ?? null },
     });
     if (decision.parked) return parkedResult(decision.parked);
 
-    requireLease(task, ctx.actor);
+    if (!decision.approved) assertLease(task, ctx.actor);
 
     const open = await listRuns({
       agentId: ctx.actor.agentId,
@@ -722,13 +771,15 @@ const failTaskTool: ToolDefinition = {
     const args = parseArgs(failTaskArgs, raw);
     const task = await loadTask(args.taskId);
 
-    const decision = await gateOrPark(ctx, 'fail_task', task, {
+    assertCanModifyTask(task, ctx.actor);
+    const decision = await authorizeAction(ctx.actor, task, {
+      action: 'fail_task',
       title: `Dar por fallida «${task.title}»`,
       payload: { taskId: args.taskId, error: args.error },
     });
     if (decision.parked) return parkedResult(decision.parked);
 
-    requireLease(task, ctx.actor);
+    if (!decision.approved) assertLease(task, ctx.actor);
 
     const open = await listRuns({
       agentId: ctx.actor.agentId,
@@ -771,6 +822,7 @@ export const FLOW_TOOLS: ToolDefinition[] = [
   createSubtaskTool,
   proposeDelegationTool,
   requestApprovalTool,
+  consumeApprovalTool,
   completeTaskTool,
   failTaskTool,
 ];

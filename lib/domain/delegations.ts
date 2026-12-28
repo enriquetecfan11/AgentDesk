@@ -79,6 +79,29 @@ export async function getDelegation(id: string): Promise<DelegationDTO | null> {
   });
 }
 
+/**
+ * Whether a person has put this agent on this task. Only a delegation they
+ * created or approved counts.
+ */
+export async function hasActiveDelegation(taskId: string, agentId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: delegations.id })
+    .from(delegations)
+    .where(
+      and(
+        eq(delegations.taskId, taskId),
+        eq(delegations.toAgentId, agentId),
+        inArray(delegations.status, OPEN_DELEGATION_STATUSES),
+        or(
+          isNotNull(delegations.approvedAt),
+          and(eq(delegations.fromType, 'human'), eq(delegations.requiresApproval, false)),
+        ),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
 export async function createDelegation(
   input: DelegationCreateInput,
   from: ActivityActor,

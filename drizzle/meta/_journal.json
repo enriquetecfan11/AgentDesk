@@ -29,6 +29,13 @@
       "when": 1792605084767,
       "tag": "0003_big_thunderbolts",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798453496661,
+      "tag": "0004_single_use_approvals",
+      "breakpoints": true
     }
   ]
 }

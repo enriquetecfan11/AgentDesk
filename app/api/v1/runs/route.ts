@@ -1,8 +1,10 @@
-import { json, parseJson, route } from '@/lib/api/http';
+import { HttpError, json, parseJson, route } from '@/lib/api/http';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { RUN_STATUSES, type RunStatusValue } from '@/lib/constants';
 import { logActivity } from '@/lib/domain/activity';
+import { assertNotHeldByOther } from '@/lib/domain/authorization';
 import { createRun, listRuns } from '@/lib/domain/runs';
+import { getTask } from '@/lib/domain/tasks';
 import { runCreateSchema } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -45,6 +47,12 @@ export async function POST(request: Request) {
   return route(async () => {
     const actor = await requireAgent(request, 'runs:write');
     const input = await parseJson(request, runCreateSchema);
+
+    if (input.taskId) {
+      const task = await getTask(input.taskId);
+      if (!task) throw new HttpError(422, 'La tarea no existe');
+      assertNotHeldByOther(task, actor);
+    }
 
     const run = await createRun({
       agentId: actor.agentId,

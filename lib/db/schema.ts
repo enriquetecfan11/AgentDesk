@@ -469,6 +469,9 @@ export const approvals = pgTable(
     // second identical request.
     idempotencyKey: text('idempotency_key'),
 
+    // An approval buys one execution. Set when it is spent.
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+
     createdAt,
     updatedAt,
   },

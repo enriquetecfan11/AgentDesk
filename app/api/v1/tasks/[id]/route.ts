@@ -1,6 +1,12 @@
 import { HttpError, json, readJson, requireUuid, route } from '@/lib/api/http';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
+import {
+  assertCanModifyTask,
+  authorizeAction,
+  parkedResult,
+  sanitizeTaskPatch,
+} from '@/lib/domain/authorization';
 import { listTaskComments } from '@/lib/domain/comments';
 import { deleteTask, getSubtasks, getTask, setTaskLabels, updateTask } from '@/lib/domain/tasks';
 import { taskLabelsSchema, taskUpdateSchema } from '@/lib/validation';
@@ -38,13 +44,24 @@ export async function PATCH(request: Request, { params }: Context) {
 
     const parsed = taskUpdateSchema.safeParse(raw);
     if (!parsed.success) throw new HttpError(422, 'Datos inválidos', parsed.error.issues);
-    const input = parsed.data;
+    const labelsParsed = taskLabelsSchema.safeParse(raw);
+    const labels = labelsParsed.success ? { labelIds: labelsParsed.data.labelIds } : {};
+
+    assertCanModifyTask(before, actor);
+    const input = sanitizeTaskPatch(before, parsed.data, actor);
+
+    const auth = await authorizeAction(actor, before, {
+      action: 'update_task_status',
+      operation: 'update_task',
+      title: `Modificar «${before.title}»`,
+      payload: { taskId: id, ...input, ...labels },
+    });
+    if (auth.parked) return json(parkedResult(auth.parked), { status: 202 });
 
     const result = await updateTask(id, input);
     if (!result) throw new HttpError(404, 'Tarea no encontrada');
     const { task, recurrenceAdvanced } = result;
 
-    const labelsParsed = taskLabelsSchema.safeParse(raw);
     if (labelsParsed.success) await setTaskLabels(id, labelsParsed.data.labelIds);
 
     const statusChanged = input.status !== undefined && input.status !== before.status;
@@ -72,6 +89,20 @@ export async function DELETE(request: Request, { params }: Context) {
   return route(async () => {
     const actor = await requireAgent(request, 'tasks:write');
     const id = requireUuid((await params).id, 'Tarea no encontrada');
+
+    const task = await getTask(id);
+    if (!task) throw new HttpError(404, 'Tarea no encontrada');
+    assertCanModifyTask(task, actor);
+
+    // Deleting cannot be undone and takes the subtasks with it: a person
+    // decides, whatever the autonomy says.
+    const auth = await authorizeAction(actor, task, {
+      action: 'delete_task',
+      title: `Borrar «${task.title}»`,
+      summary: `Borrado definitivo. Subtareas que se borran con ella: ${task.subtaskTotal}.`,
+      payload: { taskId: id },
+    });
+    if (auth.parked) return json(parkedResult(auth.parked), { status: 202 });
 
     const deleted = await deleteTask(id);
     if (!deleted) throw new HttpError(404, 'Tarea no encontrada');

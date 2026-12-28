@@ -27,13 +27,23 @@ import {
   updateNote,
   upsertNoteByTitle,
 } from '@/lib/domain/notes';
+import {
+  assertAutonomyWithin,
+  assertCanDeleteNote,
+  assertCanModifyTask,
+  assertNotAssigningToOtherAgent,
+  assertNotHeldByOther,
+  authorizeAction,
+  parkedResult,
+  sanitizeTaskPatch,
+} from '@/lib/domain/authorization';
 import { listProjects } from '@/lib/domain/projects';
 import { createArtifact, createRun, appendRunLogs, updateRun } from '@/lib/domain/runs';
 import { createTask, updateTask } from '@/lib/domain/tasks';
 import {
-  gateOrPark,
+  artifactRunId,
   loadTask,
-  parkedResult,
+  ownRun,
   parseArgs,
   taskBrief,
   ToolError,
@@ -160,11 +170,16 @@ const createTaskTool: ToolDefinition = {
   run: async (ctx: ToolContext, raw) => {
     const input = parseArgs(taskCreateSchema, raw);
 
+    assertNotAssigningToOtherAgent(input.assigneeType, input.assigneeId, ctx.actor);
+
     // A subtask answers to its parent's leash. A brand-new root task has no
     // parent to ask, so it is created and the gate applies from then on.
     if (input.parentTaskId) {
       const parent = await loadTask(input.parentTaskId);
-      const decision = await gateOrPark(ctx, 'create_subtask', parent, {
+      assertCanModifyTask(parent, ctx.actor);
+      assertAutonomyWithin(input.autonomy, parent.autonomy);
+      const decision = await authorizeAction(ctx.actor, parent, {
+        action: 'create_subtask',
         title: `Crear la subtarea «${input.title}»`,
         payload: { ...input },
       });
@@ -188,6 +203,7 @@ const createTaskTool: ToolDefinition = {
       return { task: taskBrief(subtask), notice: decision.notice };
     }
 
+    assertAutonomyWithin(input.autonomy);
     const task = await createTask({
       ...input,
       assigneeType: input.assigneeType ?? 'agent',
@@ -228,10 +244,6 @@ const updateTaskTool: ToolDefinition = {
       dueDate: { type: 'string' },
       dueTime: { type: 'string' },
       recurrence: { type: 'string' },
-      autonomy: {
-        type: 'string',
-        enum: ['suggest_only', 'do_with_approval', 'autonomous_low_risk'],
-      },
     },
     required: ['taskId'],
     additionalProperties: false,
@@ -240,11 +252,14 @@ const updateTaskTool: ToolDefinition = {
   gatedAs: 'update_task_status',
   scope: 'tasks:write',
   run: async (ctx: ToolContext, raw) => {
-    const { taskId, ...patch } = parseArgs(updateTaskArgs, raw);
+    const { taskId, ...requested } = parseArgs(updateTaskArgs, raw);
     const task = await loadTask(taskId);
+    assertCanModifyTask(task, ctx.actor);
+    const patch = sanitizeTaskPatch(task, requested, ctx.actor);
 
-    const decision = await gateOrPark(ctx, 'update_task_status', task, {
-      tool: 'update_task',
+    const decision = await authorizeAction(ctx.actor, task, {
+      action: 'update_task_status',
+      operation: 'update_task',
       title: `Modificar «${task.title}»`,
       payload: { taskId, ...patch },
     });
@@ -588,7 +603,7 @@ const deleteNoteArgs = z.object({ noteId: uuid });
 const deleteNoteTool: ToolDefinition = {
   name: 'delete_note',
   description:
-    'Elimina una nota por id. Es destructivo: los [[enlaces]] que apuntaban a ella quedan sin destino.',
+    'Elimina una nota que escribiste tú. Es destructivo: los [[enlaces]] que apuntaban a ella quedan sin destino.',
   inputSchema: {
     type: 'object',
     properties: { noteId: { type: 'string' } },
@@ -603,6 +618,7 @@ const deleteNoteTool: ToolDefinition = {
     const note = await getNote(noteId);
     if (!note) throw new ToolError(`No existe la nota ${noteId}`);
 
+    assertCanDeleteNote(note.note, ctx.actor);
     await deleteNote(noteId);
     await logActivity({
       actor: agentActivityActor(ctx.actor),
@@ -729,6 +745,7 @@ const startRunTool: ToolDefinition = {
   scope: 'runs:write',
   run: async (ctx: ToolContext, raw) => {
     const input = parseArgs(runCreateSchema, raw);
+    if (input.taskId) assertNotHeldByOther(await loadTask(input.taskId), ctx.actor);
     const run = await createRun({ ...input, agentId: ctx.actor.agentId });
     return { run: { id: run.id, status: run.status } };
   },
@@ -767,8 +784,9 @@ const logRunTool: ToolDefinition = {
   schema: logRunArgs,
   gatedAs: null,
   scope: 'runs:write',
-  run: async (_ctx: ToolContext, raw) => {
+  run: async (ctx: ToolContext, raw) => {
     const args = parseArgs(logRunArgs, raw);
+    await ownRun(args.runId, ctx.actor);
 
     const lines =
       args.logs ??
@@ -807,8 +825,9 @@ const finishRunTool: ToolDefinition = {
   schema: finishRunArgs,
   gatedAs: null,
   scope: 'runs:write',
-  run: async (_ctx: ToolContext, raw) => {
+  run: async (ctx: ToolContext, raw) => {
     const { runId, ...patch } = parseArgs(finishRunArgs, raw);
+    await ownRun(runId, ctx.actor);
     const run = await updateRun(runId, patch);
     if (!run) throw new ToolError(`No existe el run ${runId}`);
     return { run: { id: run.id, status: run.status, durationMs: run.durationMs } };
@@ -835,9 +854,10 @@ const addArtifactTool: ToolDefinition = {
   schema: artifactCreateSchema,
   gatedAs: null,
   scope: 'runs:write',
-  run: async (_ctx: ToolContext, raw) => {
+  run: async (ctx: ToolContext, raw) => {
     const input = parseArgs(artifactCreateSchema, raw);
-    const artifact = await createArtifact(input);
+    const runId = await artifactRunId(input, ctx.actor);
+    const artifact = await createArtifact({ ...input, runId });
     return { artifact: { id: artifact.id, name: artifact.name, kind: artifact.kind } };
   },
 };

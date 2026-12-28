@@ -915,6 +915,25 @@ patched="$(curl -fsS -b "$JAR" "$BASE/api/tasks/$FLOW_TASK_ID")"
 [ "$(printf '%s' "$patched" | jget task.autonomy)" = "suggest_only" ] \
   && ok "ni la autonomía" || bad "un PATCH parcial reescribió la autonomía"
 
+# P0-02: REST v1 aplica las mismas reglas que MCP.
+rest() { curl -s -H "Authorization: Bearer $1" -H 'Content-Type: application/json' "${@:2}"; }
+rest_patch() { rest "$flow_token" -o /dev/null -w '%{http_code}' -X PATCH "$BASE/api/v1/tasks/$FLOW_TASK_ID" -d "$1"; }
+
+[ "$(rest "$rival_token" -o /dev/null -w '%{http_code}' -X DELETE "$BASE/api/v1/tasks/$FLOW_TASK_ID")" = "403" ] \
+  && ok "otro agente no puede borrar una tarea reclamada" || bad "se pudo borrar una tarea ajena"
+[ "$(rest_patch '{"autonomy":"autonomous_low_risk"}')" = "403" ] \
+  && ok "un agente no puede cambiar su autonomía" || bad "el agente cambió su autonomía"
+
+held="$(rest "$flow_token" -X PATCH "$BASE/api/v1/tasks/$FLOW_TASK_ID" -d '{"status":"review"}')"
+[ "$(printf '%s' "$held" | jget status)" = "pending_approval" ] \
+  && ok "REST v1 retiene el cambio en suggest_only" || bad "REST v1 se saltó el filtro"
+curl -fsS -b "$JAR" -X PATCH "$BASE/api/approvals/$(printf '%s' "$held" | jget approvalId)" \
+  -H 'Content-Type: application/json' -d '{"action":"approve"}' > /dev/null
+[ "$(rest_patch '{"status":"review"}')" = "200" ] \
+  && ok "lo aprobado se ejecuta" || bad "lo aprobado no se pudo ejecutar"
+[ "$(rest_patch '{"status":"review"}')" = "202" ] \
+  && ok "y la aprobación no vale dos veces" || bad "la aprobación se reutilizó"
+
 # ---------------------------------------------------------------------------
 step "12. Limpieza"
 # ---------------------------------------------------------------------------

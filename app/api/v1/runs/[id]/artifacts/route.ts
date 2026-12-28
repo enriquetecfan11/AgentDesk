@@ -1,6 +1,8 @@
 import { HttpError, json, parseJson, requireUuid, route } from '@/lib/api/http';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
+import { assertNotHeldByOther } from '@/lib/domain/authorization';
+import { getTask } from '@/lib/domain/tasks';
 import { createArtifact, getRun, listArtifacts } from '@/lib/domain/runs';
 import { artifactCreateSchema } from '@/lib/validation';
 
@@ -45,6 +47,11 @@ export async function POST(request: Request, { params }: Context) {
     }
 
     const input = await parseJson(request, artifactCreateSchema);
+    if (input.taskId && input.taskId !== run.taskId) {
+      const task = await getTask(input.taskId);
+      if (!task) throw new HttpError(422, 'La tarea no existe');
+      assertNotHeldByOther(task, actor);
+    }
     const artifact = await createArtifact({ ...input, runId: id, taskId: input.taskId ?? run.taskId });
 
     await logActivity({

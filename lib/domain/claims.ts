@@ -110,7 +110,7 @@ export async function claimTask(taskId: string, agentId: string): Promise<ClaimR
 
   const rows = await sqlClient<ClaimedRow[]>`
     with before as (
-      select id, status, claimed_by_agent_id, lease_expires_at
+      select id, status, claimed_by_agent_id, lease_expires_at, assignee_type, assignee_id
       from tasks
       where id = ${taskId}::uuid
       for update
@@ -138,6 +138,19 @@ export async function claimTask(taskId: string, agentId: string): Promise<ClaimR
         before.claimed_by_agent_id is null
         or before.claimed_by_agent_id = ${agentId}::uuid
         or before.lease_expires_at < now()
+      )
+      -- Claiming makes the claimer the assignee, so only free work, its own, or
+      -- work a person put on it (mirrors assertCanClaim).
+      and (
+        before.assignee_id is null
+        or (before.assignee_type = 'agent' and before.assignee_id = ${agentId}::uuid)
+        or exists (
+          select 1 from delegations d
+          where d.task_id = before.id
+            and d.to_agent_id = ${agentId}::uuid
+            and d.status in ('pending','accepted','in_progress')
+            and (d.approved_at is not null or (d.from_type = 'human' and not d.requires_approval))
+        )
       )
     returning tasks.id, tasks.title, tasks.claim_id, tasks.claimed_by_agent_id,
               tasks.lease_expires_at, before.claimed_by_agent_id as previous_agent_id

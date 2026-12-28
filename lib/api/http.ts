@@ -2,6 +2,7 @@ import 'server-only';
 
 import { ZodError, z, type ZodType } from 'zod';
 
+import { DomainError } from '@/lib/domain/errors';
 import { getSessionUser, type SessionUser } from '@/lib/auth/session';
 
 /** Error with a status code that is safe to surface to the client. */
@@ -48,6 +49,9 @@ export async function route(handler: () => Promise<Response>): Promise<Response>
         { error: error.message, details: error.details ?? null },
         { status: error.status },
       );
+    }
+    if (error instanceof DomainError) {
+      return Response.json({ error: error.message, details: null }, { status: error.status });
     }
     if (error instanceof ZodError) {
       return Response.json(

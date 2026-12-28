@@ -2,15 +2,13 @@ import 'server-only';
 
 import type { ZodType } from 'zod';
 
-import { gate, type McpToolName } from '@/lib/agent-flow/policy';
+import type { McpToolName } from '@/lib/agent-flow/policy';
 import { hasScope, type AgentScope } from '@/lib/agent-token';
-import { agentActivityActor, type AgentActor } from '@/lib/auth/agent';
-import { holdsLease } from '@/lib/agent-flow/lease';
-import { createApproval } from '@/lib/domain/approvals';
-import { logActivity } from '@/lib/domain/activity';
-import { createRun, listRuns } from '@/lib/domain/runs';
+import type { AgentActor } from '@/lib/auth/agent';
+import { assertNotHeldByOther, assertOwnRun } from '@/lib/domain/authorization';
+import { createRun, getRun, listRuns } from '@/lib/domain/runs';
 import { getTask } from '@/lib/domain/tasks';
-import type { ApprovalDTO, RunDTO, TaskDTO } from '@/lib/types';
+import type { RunDTO, TaskDTO } from '@/lib/types';
 
 /**
  * The plumbing every MCP tool shares: scopes, the approval gate, the lease
@@ -76,126 +74,6 @@ export async function loadTask(taskId: string): Promise<TaskDTO> {
 }
 
 /**
- * Refuses to let an agent move a task it is not holding.
- *
- * Not bureaucracy: the lease is the only thing that stops two runners from
- * closing the same task twice, so the tools that close or advance work insist
- * on it. The message says what to do about it.
- */
-export function requireLease(task: TaskDTO, actor: AgentActor): void {
-  if (holdsLease({ claimedByAgentId: task.claimedByAgentId, leaseExpiresAt: task.leaseExpiresAt }, actor.agentId)) {
-    return;
-  }
-
-  if (task.claimedByAgentId && task.claimedByAgentId !== actor.agentId) {
-    throw new ToolError(
-      `La tarea la tiene «${task.claimedByAgentName ?? task.claimedByAgentId}» y su lease sigue vivo`,
-    );
-  }
-
-  throw new ToolError('No tienes el lease de esta tarea: llama antes a claim_task');
-}
-
-export type GateOutcome =
-  | { parked: ApprovalDTO }
-  | { parked: null; notice: boolean; reason: string };
-
-export type ApprovalDraft = {
-  /** What to call the parked action. Defaults to the tool's own name. */
-  tool?: string;
-  title: string;
-  summary?: string | null;
-  payload: Record<string, unknown>;
-  runId?: string | null;
-  idempotencyKey?: string | null;
-};
-
-/**
- * Runs the gate, and parks the action when the answer is no.
- *
- * The approval row carries the arguments **exactly as the agent sent them**:
- * the inbox shows that payload verbatim, because a summary of what you are
- * approving is not what you are approving.
- */
-export async function gateOrPark(
-  ctx: ToolContext,
-  tool: McpToolName,
-  task: TaskDTO,
-  draft: ApprovalDraft,
-): Promise<GateOutcome> {
-  const decision = gate(tool, task.autonomy);
-
-  if (decision.effect === 'allow') {
-    return { parked: null, notice: false, reason: decision.reason };
-  }
-
-  if (decision.effect === 'notice') {
-    await logActivity({
-      actor: agentActivityActor(ctx.actor),
-      // One action name for every notice, with the tool in the metadata: the
-      // timeline reads better as "actuó con aviso: create_subtask" than as a
-      // family of near-identical verbs, and `agent.*` already means something
-      // else here (the agent itself being created or edited).
-      action: 'agent.notice',
-      entityType: 'task',
-      entityId: task.id,
-      meta: {
-        notice: true,
-        tool,
-        risk: decision.risk,
-        reason: decision.reason,
-        title: draft.title,
-        payload: draft.payload,
-      },
-    });
-    return { parked: null, notice: true, reason: decision.reason };
-  }
-
-  const approval = await createApproval({
-    taskId: task.id,
-    agentId: ctx.actor.agentId,
-    tool: draft.tool ?? tool,
-    risk: decision.risk,
-    title: draft.title,
-    summary: draft.summary ?? decision.reason,
-    payload: draft.payload,
-    runId: draft.runId ?? null,
-    idempotencyKey: draft.idempotencyKey ?? null,
-  });
-
-  await logActivity({
-    actor: agentActivityActor(ctx.actor),
-    action: 'approval.requested',
-    entityType: 'approval',
-    entityId: approval.id,
-    meta: {
-      taskId: task.id,
-      tool: approval.tool,
-      risk: approval.risk,
-      title: approval.title,
-      autonomy: task.autonomy,
-    },
-  });
-
-  return { parked: approval };
-}
-
-/** What a parked tool call tells the agent. */
-export function parkedResult(approval: ApprovalDTO) {
-  return {
-    status: 'pending_approval',
-    approvalId: approval.id,
-    tool: approval.tool,
-    risk: approval.risk,
-    expiresAt: approval.expiresAt,
-    payload: approval.payload,
-    message:
-      'No se ha ejecutado nada: queda en pausa hasta que una persona lo decida en la web. ' +
-      'Llama a get_task para leer la decisión; una aprobación caducada se lee como rechazo.',
-  };
-}
-
-/**
  * The run this agent is writing for this task, opening one if there is none.
  *
  * This is what "one run per task" rests on: the lease means only one agent is
@@ -212,7 +90,28 @@ export async function runForTask(taskId: string, actor: AgentActor): Promise<Run
 
   if (open[0]) return open[0];
 
+  assertNotHeldByOther(await loadTask(taskId), actor);
   return createRun({ agentId: actor.agentId, taskId, status: 'running' });
+}
+
+/** A run named by id has to be the caller's own. */
+export async function ownRun(runId: string, actor: AgentActor): Promise<RunDTO> {
+  const run = await getRun(runId);
+  if (!run) throw new ToolError(`No existe el run ${runId}`);
+  assertOwnRun(run, actor);
+  return run;
+}
+
+/**
+ * The run an artifact goes to, having checked everything the call points at.
+ */
+export async function artifactRunId(
+  target: { runId?: string | null; taskId?: string | null },
+  actor: AgentActor,
+): Promise<string | null> {
+  if (target.taskId) assertNotHeldByOther(await loadTask(target.taskId), actor);
+  if (target.runId) return (await ownRun(target.runId, actor)).id;
+  return target.taskId ? (await runForTask(target.taskId, actor)).id : null;
 }
 
 /** Trims a task down to what an agent actually needs to decide what to do. */

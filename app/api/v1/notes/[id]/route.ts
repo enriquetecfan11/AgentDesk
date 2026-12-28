@@ -1,6 +1,7 @@
 import { HttpError, json, parseJson, requireUuid, route } from '@/lib/api/http';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
+import { assertCanDeleteNote } from '@/lib/domain/authorization';
 import { deleteNote, DuplicateNoteTitleError, getNote, updateNote } from '@/lib/domain/notes';
 import { noteUpdateSchema } from '@/lib/validation';
 
@@ -51,7 +52,7 @@ export async function PATCH(request: Request, { params }: Context) {
   });
 }
 
-/** DELETE /api/v1/notes/:id — agent tokens with `notes:write` can remove notes. */
+/** DELETE /api/v1/notes/:id — an agent can only remove notes it wrote. */
 export async function DELETE(request: Request, { params }: Context) {
   return route(async () => {
     const actor = await requireAgent(request, 'notes:write');
@@ -60,6 +61,7 @@ export async function DELETE(request: Request, { params }: Context) {
     const detail = await getNote(id);
     if (!detail) throw new HttpError(404, 'Nota no encontrada');
 
+    assertCanDeleteNote(detail.note, actor);
     await deleteNote(id);
 
     await logActivity({

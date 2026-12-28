@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { AgentActor } from '@/lib/auth/agent';
+import { DomainError } from '@/lib/domain/errors';
 import { FLOW_TOOLS } from '@/lib/mcp/tools-flow';
 import { WORKSPACE_TOOLS } from '@/lib/mcp/tools-workspace';
 import {
@@ -33,6 +34,9 @@ const INSTRUCTIONS = [
   'El circuito: get_next_task reclama una tarea con un lease → append_log cuenta lo que haces',
   '(y renueva el lease) → propone con propose_delegation o request_approval → complete_task',
   'o fail_task la cierra.',
+  '',
+  'Solo puedes cambiar tareas asignadas a ti o reclamadas. Una aprobación vale una sola vez:',
+  'repite la misma llamada para ejecutarla; para una acción externa llama antes a consume_approval.',
   '',
   'Nada con consecuencias se ejecuta sin que una persona lo apruebe en la web. Cuando una',
   'herramienta devuelve status="pending_approval" no ha pasado nada: consulta get_task para leer',
@@ -78,6 +82,7 @@ export async function callTool(
     requireScope(actor, tool.scope);
     return textResult(await tool.run({ actor }, args as never));
   } catch (error) {
+    if (error instanceof DomainError) return errorResult(error.message);
     if (error instanceof ToolError) return errorResult(error.message);
 
     console.error(`[mcp] ${name} falló`, error);

@@ -128,6 +128,8 @@ export type ApprovalDTO = {
   secondsLeft: number | null;
   /** What the agent should do: `expired` is reported as `rejected`. */
   decision: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  /** When the permission was used. A spent approval allows nothing more. */
+  consumedAt: string | null;
   task: { id: string; title: string; status: TaskStatusValue } | null;
   agent: AgentRef | null;
 };

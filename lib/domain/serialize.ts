@@ -135,6 +135,7 @@ export function serializeApproval(approval: ApprovalSource): ApprovalDTO {
     updatedAt: iso(approval.updatedAt) ?? new Date(0).toISOString(),
     secondsLeft: approvalSecondsLeft(approval),
     decision: approvalDecisionFor(approval),
+    consumedAt: iso(approval.consumedAt),
     task: approval.task ?? null,
     agent: approval.agent ?? null,
   };
