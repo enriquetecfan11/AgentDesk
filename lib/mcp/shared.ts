@@ -37,7 +37,8 @@ export type ToolDefinition = {
    * a way around it is decoration.
    */
   gatedAs: McpToolName | null;
-  scope: AgentScope;
+  /** Any one of them is enough to call the tool. */
+  scope: AgentScope | AgentScope[];
   run: (ctx: ToolContext, args: never) => Promise<unknown>;
 };
 
@@ -49,11 +50,12 @@ export class ToolError extends Error {
   }
 }
 
-export function requireScope(actor: AgentActor, scope: AgentScope): void {
-  if (!hasScope(actor.scopes, scope)) {
+export function requireScope(actor: AgentActor, scope: AgentScope | AgentScope[]): void {
+  const accepted = [scope].flat();
+  if (!accepted.some((candidate) => hasScope(actor.scopes, candidate))) {
     // Same wording as the API's 403, so an operator searching for the message
     // finds one answer rather than two.
-    throw new ToolError(`El token no tiene el scope ${scope}`);
+    throw new ToolError(`El token no tiene el scope ${accepted.join(' o ')}`);
   }
 }
 

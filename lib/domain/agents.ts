@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
-import { tokenDisplayPrefix } from '@/lib/agent-token';
+import { effectiveScopes, tokenDisplayPrefix } from '@/lib/agent-token';
 import { hashAgentToken } from '@/lib/auth/agent';
 import { OPEN_DELEGATION_STATUSES, type AgentStatusValue } from '@/lib/constants';
 import { db } from '@/lib/db/client';
@@ -118,6 +118,7 @@ export async function createAgent(input: AgentCreateInput): Promise<AgentDTO> {
       groupId: input.groupId ?? null,
       platform: input.platform || null,
       directAccess: input.directAccess,
+      notePermissions: input.notePermissions ?? [],
       description: input.description ?? null,
       capabilities: input.capabilities ?? [],
       status: input.status,
@@ -140,7 +141,28 @@ export async function updateAgent(id: string, input: AgentUpdateInput): Promise<
   if (input.capabilities !== undefined) patch.capabilities = input.capabilities;
   if (input.status !== undefined) patch.status = input.status;
 
-  const [row] = await db.update(agents).set(patch).where(eq(agents.id, id)).returning();
+  if (input.notePermissions !== undefined) patch.notePermissions = input.notePermissions;
+
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx.update(agents).set(patch).where(eq(agents.id, id)).returning();
+    if (!updated || input.notePermissions === undefined) return updated;
+
+    // Stored scopes are trimmed too, so granting a permission back later does
+    // not silently revive it on old tokens.
+    const tokens = await tx
+      .select({ id: apiTokens.id, scopes: apiTokens.scopes })
+      .from(apiTokens)
+      // Revoked tokens keep their scopes: they are history.
+      .where(and(eq(apiTokens.agentId, id), isNull(apiTokens.revokedAt)));
+
+    for (const token of tokens) {
+      await tx
+        .update(apiTokens)
+        .set({ scopes: effectiveScopes(token.scopes, updated.notePermissions) })
+        .where(eq(apiTokens.id, token.id));
+    }
+    return updated;
+  });
   if (!row) return null;
 
   return getAgent(id);
@@ -208,12 +230,20 @@ export async function createToken(
   input: TokenCreateInput,
 ): Promise<ApiTokenCreatedDTO> {
   const [agent] = await db
-    .select({ directAccess: agents.directAccess })
+    .select({ directAccess: agents.directAccess, notePermissions: agents.notePermissions })
     .from(agents)
     .where(eq(agents.id, agentId))
     .limit(1);
   if (!agent) throw new AgentNotFoundError();
   if (!agent.directAccess) throw conflict('Este agente no tiene acceso directo: no admite tokens');
+
+  const scopes = effectiveScopes(input.scopes, agent.notePermissions);
+  if (
+    input.scopes.some((scope) => scope !== '*' && !scopes.includes(scope)) ||
+    scopes.length === 0
+  ) {
+    throw conflict('El token pide permisos de notas que el agente no tiene');
+  }
 
   const secret = `agt_${randomBytes(32).toString('base64url')}`;
 
@@ -224,7 +254,7 @@ export async function createToken(
       name: input.name,
       tokenPrefix: tokenDisplayPrefix(secret),
       tokenHash: hashAgentToken(secret),
-      scopes: input.scopes,
+      scopes,
       expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
     })
     .returning();

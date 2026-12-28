@@ -18,8 +18,9 @@ export const ALL_SCOPES = [
   'delegations:write',
   'runs:read',
   'runs:write',
-  'notes:read',
-  'notes:write',
+  'notes:read:all',
+  'notes:create',
+  'notes:update:own',
 ];
 
 export function actor(agentId: string) {

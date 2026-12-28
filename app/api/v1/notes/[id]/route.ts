@@ -1,8 +1,9 @@
 import { HttpError, json, parseJson, requireUuid, route } from '@/lib/api/http';
+import { NOTE_READ_SCOPES, NOTE_UPDATE_SCOPES } from '@/lib/agent-token';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
-import { assertCanDeleteNote } from '@/lib/domain/authorization';
-import { deleteNote, DuplicateNoteTitleError, getNote, updateNote } from '@/lib/domain/notes';
+import { DuplicateNoteTitleError, getNote, updateNote } from '@/lib/domain/notes';
+import { agentViewer } from '@/lib/domain/note-access';
 import { noteUpdateSchema } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -13,10 +14,10 @@ type Context = { params: Promise<{ id: string }> };
 /** GET /api/v1/notes/:id — the note, with its backlinks and outgoing links. */
 export async function GET(request: Request, { params }: Context) {
   return route(async () => {
-    await requireAgent(request, 'notes:read');
+    const actor = await requireAgent(request, NOTE_READ_SCOPES);
     const id = requireUuid((await params).id, 'Nota no encontrada');
 
-    const detail = await getNote(id);
+    const detail = await getNote(agentViewer(actor), id);
     if (!detail) throw new HttpError(404, 'Nota no encontrada');
 
     return json(detail);
@@ -26,13 +27,13 @@ export async function GET(request: Request, { params }: Context) {
 /** PATCH /api/v1/notes/:id */
 export async function PATCH(request: Request, { params }: Context) {
   return route(async () => {
-    const actor = await requireAgent(request, 'notes:write');
+    const actor = await requireAgent(request, NOTE_UPDATE_SCOPES);
     const id = requireUuid((await params).id, 'Nota no encontrada');
     const input = await parseJson(request, noteUpdateSchema);
 
     let detail;
     try {
-      detail = await updateNote(id, input);
+      detail = await updateNote(agentViewer(actor), id, input);
     } catch (error) {
       if (error instanceof DuplicateNoteTitleError) throw new HttpError(409, error.message);
       throw error;
@@ -49,29 +50,5 @@ export async function PATCH(request: Request, { params }: Context) {
     });
 
     return json(detail);
-  });
-}
-
-/** DELETE /api/v1/notes/:id — an agent can only remove notes it wrote. */
-export async function DELETE(request: Request, { params }: Context) {
-  return route(async () => {
-    const actor = await requireAgent(request, 'notes:write');
-    const id = requireUuid((await params).id, 'Nota no encontrada');
-
-    const detail = await getNote(id);
-    if (!detail) throw new HttpError(404, 'Nota no encontrada');
-
-    assertCanDeleteNote(detail.note, actor);
-    await deleteNote(id);
-
-    await logActivity({
-      actor: agentActivityActor(actor),
-      action: 'note.deleted',
-      entityType: 'note',
-      entityId: id,
-      meta: { title: detail.note.title, via: 'api' },
-    });
-
-    return new Response(null, { status: 204 });
   });
 }

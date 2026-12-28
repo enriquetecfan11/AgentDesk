@@ -1,4 +1,5 @@
 import { NotesWorkspace } from '@/components/notes/notes-workspace';
+import { HUMAN_VIEWER } from '@/lib/domain/note-access';
 import { listNotes } from '@/lib/domain/notes';
 import { listProjects } from '@/lib/domain/projects';
 
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic';
  * para que la búsqueda del panel y la resolución de enlaces sean instantáneas.
  */
 export default async function NotesPage() {
-  const [notes, projects] = await Promise.all([listNotes(), listProjects()]);
+  const [notes, projects] = await Promise.all([listNotes(HUMAN_VIEWER), listProjects()]);
 
   return (
     <div className="h-full">

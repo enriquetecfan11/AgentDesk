@@ -1,5 +1,6 @@
-import { requireAgent } from '@/lib/auth/agent';
+import { currentScopes, requireAgent } from '@/lib/auth/agent';
 import { route } from '@/lib/api/http';
+import { agentViewer, canReadNote } from '@/lib/domain/note-access';
 import { eventStream } from '@/lib/realtime';
 
 export const runtime = 'nodejs';
@@ -26,7 +27,22 @@ export async function GET(request: Request) {
         agentName: actor.agentName,
         hint: 'Filtra por event:. Los eventos run.* son solo de tus runs.',
       },
-      filter: (event) => {
+      filter: async (event) => {
+        // Note traffic, including its timeline entries: only for notes this
+        // token can read now. A deleted note cannot be checked, so it is dropped.
+        const data = event.data as { id?: string; entityType?: string; entityId?: string } | null;
+        const noteId = event.type.startsWith('note.')
+          ? (data?.id ?? '')
+          : event.type === 'activity' && data?.entityType === 'note'
+            ? (data.entityId ?? '')
+            : null;
+
+        if (noteId !== null) {
+          if (!noteId) return false;
+          const scopes = await currentScopes(actor.tokenId);
+          return canReadNote(agentViewer({ agentId: actor.agentId, scopes }), noteId);
+        }
+
         // Run traffic is only for the agent that owns it.
         if (event.type.startsWith('run.') || event.type === 'artifact.created') {
           const data = event.data as { agentId?: string; runId?: string } | null;

@@ -1,17 +1,26 @@
 import 'server-only';
 
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 
 import { db } from '@/lib/db/client';
-import { noteLinks, notes, projects } from '@/lib/db/schema';
+import { agents, noteLinks, noteShares, notes, projects } from '@/lib/db/schema';
+import { forbidden, invalid } from '@/lib/domain/errors';
+import {
+  canWriteNote,
+  readableNotes,
+  requireHuman,
+  requireNotePermission,
+  type NoteViewer,
+} from '@/lib/domain/note-access';
 import { serializeNote } from '@/lib/domain/serialize';
 import { markdownFileToNote, noteToMarkdownFile } from '@/lib/notes/frontmatter';
 import { joinNoteContent, markdownToPlainText, noteExcerpt } from '@/lib/notes/markdown';
 import { extractWikiLinks, normalizeTitle } from '@/lib/notes/wikilinks';
 import { emitEvent } from '@/lib/domain/events';
-import type { NoteDetailDTO, NoteListItemDTO, NoteRef } from '@/lib/types';
+import type { NoteAccessDTO, NoteDetailDTO, NoteListItemDTO, NoteRef } from '@/lib/types';
 import {
   NOTE_CONTENT_MAX,
+  type NoteAccessInput,
   type NoteAppendInput,
   type NoteCreateInput,
   type NoteImportInput,
@@ -88,8 +97,13 @@ function isUniqueViolation(error: unknown): boolean {
  * the same normalisation as the link parser. A mismatch between the two would
  * produce backlinks that silently disappear.
  */
-async function titleIndex(): Promise<Map<string, TitleEntry>> {
-  const rows = await db.select({ id: notes.id, title: notes.title }).from(notes);
+async function titleIndex(viewer?: NoteViewer): Promise<Map<string, TitleEntry>> {
+  // Without a viewer the index covers the whole vault: only for keeping titles
+  // unique and links resolved, never for building a response.
+  const rows = await db
+    .select({ id: notes.id, title: notes.title })
+    .from(notes)
+    .where(viewer ? readableNotes(viewer) : undefined);
 
   const index = new Map<string, TitleEntry>();
   for (const row of rows) {
@@ -118,8 +132,10 @@ export type NoteFilters = {
 };
 
 /** Conditions shared by the page and the count, so they can never disagree. */
-function filterConditions(filters: NoteFilters) {
+function filterConditions(viewer: NoteViewer, filters: NoteFilters) {
   return [
+    // Before search, count and paging, so hidden notes never show in any of them.
+    readableNotes(viewer),
     filters.projectId ? eq(notes.projectId, filters.projectId) : undefined,
     filters.authorType ? eq(notes.authorType, filters.authorType) : undefined,
     filters.authorId ? eq(notes.authorId, filters.authorId) : undefined,
@@ -136,8 +152,11 @@ function matchesSearch(title: string, contentMd: string, needle: string): boolea
   );
 }
 
-export async function listNotes(filters: NoteFilters = {}): Promise<NoteListItemDTO[]> {
-  const conditions = filterConditions(filters);
+export async function listNotes(
+  viewer: NoteViewer,
+  filters: NoteFilters = {},
+): Promise<NoteListItemDTO[]> {
+  const conditions = filterConditions(viewer, filters);
   const needle = filters.search ? normalizeTitle(filters.search) : null;
   const limit = filters.limit ?? 500;
   const offset = filters.offset ?? 0;
@@ -162,14 +181,17 @@ export async function listNotes(filters: NoteFilters = {}): Promise<NoteListItem
   const ids = matchingRows.map((row) => row.note.id);
 
   const [outgoing, incoming] = await Promise.all([
+    // Each count joins the note on the other end: hidden links are not counted.
     db
       .select({ from: noteLinks.fromNoteId })
       .from(noteLinks)
-      .where(inArray(noteLinks.fromNoteId, ids)),
+      .innerJoin(notes, eq(notes.id, noteLinks.toNoteId))
+      .where(and(inArray(noteLinks.fromNoteId, ids), readableNotes(viewer))),
     db
       .select({ to: noteLinks.toNoteId })
       .from(noteLinks)
-      .where(inArray(noteLinks.toNoteId, ids)),
+      .innerJoin(notes, eq(notes.id, noteLinks.fromNoteId))
+      .where(and(inArray(noteLinks.toNoteId, ids), readableNotes(viewer))),
   ]);
 
   const outgoingCount = new Map<string, number>();
@@ -214,8 +236,8 @@ export async function listNotes(filters: NoteFilters = {}): Promise<NoteListItem
 }
 
 /** Total rows matching the filters, for the paging envelope. */
-export async function countNotes(filters: NoteFilters = {}): Promise<number> {
-  const conditions = filterConditions(filters);
+export async function countNotes(viewer: NoteViewer, filters: NoteFilters = {}): Promise<number> {
+  const conditions = filterConditions(viewer, filters);
   const needle = filters.search ? normalizeTitle(filters.search) : null;
 
   if (!needle) {
@@ -247,13 +269,14 @@ export type NotePage = {
 
 /** One page plus the metadata the API returns, counted with the same filters. */
 export async function listNotesPage(
+  viewer: NoteViewer,
   filters: NoteFilters = {},
   limit = 100,
   offset = 0,
 ): Promise<NotePage> {
   const [notes, total] = await Promise.all([
-    listNotes({ ...filters, limit, offset }),
-    countNotes(filters),
+    listNotes(viewer, { ...filters, limit, offset }),
+    countNotes(viewer, filters),
   ]);
 
   return {
@@ -265,17 +288,30 @@ export async function listNotesPage(
   };
 }
 
-export async function getNote(id: string): Promise<NoteDetailDTO | null> {
+/** `null` both when the note does not exist and when the viewer may not read it. */
+export async function getNote(viewer: NoteViewer, id: string): Promise<NoteDetailDTO | null> {
+  return loadDetail(viewer, id, readableNotes(viewer));
+}
+
+/**
+ * `access` decides whether the note itself is returned; everything linked from
+ * it is always filtered by the viewer.
+ */
+async function loadDetail(
+  viewer: NoteViewer,
+  id: string,
+  access: SQL | undefined,
+): Promise<NoteDetailDTO | null> {
   const [row] = await db
     .select({ note: notes, project: projects })
     .from(notes)
     .leftJoin(projects, eq(notes.projectId, projects.id))
-    .where(eq(notes.id, id))
+    .where(and(eq(notes.id, id), access))
     .limit(1);
 
   if (!row) return null;
 
-  const index = await titleIndex();
+  const index = await titleIndex(viewer);
 
   // Outgoing links are resolved from the content on every read, so they stay
   // correct even when the target was renamed or deleted in the meantime.
@@ -289,13 +325,15 @@ export async function getNote(id: string): Promise<NoteDetailDTO | null> {
       .select({ id: notes.id, title: notes.title })
       .from(noteLinks)
       .innerJoin(notes, eq(notes.id, noteLinks.fromNoteId))
-      .where(eq(noteLinks.toNoteId, id))
+      .where(and(eq(noteLinks.toNoteId, id), readableNotes(viewer)))
       .orderBy(asc(notes.title)),
     row.note.projectId
       ? db
           .select({ id: notes.id, title: notes.title })
           .from(notes)
-          .where(and(eq(notes.projectId, row.note.projectId), ne(notes.id, id)))
+          .where(
+            and(eq(notes.projectId, row.note.projectId), ne(notes.id, id), readableNotes(viewer)),
+          )
           .orderBy(asc(notes.title))
           .limit(20)
       : Promise.resolve([] as NoteRef[]),
@@ -318,16 +356,22 @@ export async function getNote(id: string): Promise<NoteDetailDTO | null> {
 }
 
 /** Resolution of one `[[title]]`, used when a link does not point anywhere yet. */
-export async function findNoteByTitle(title: string): Promise<NoteRef | null> {
-  const index = await titleIndex();
+export async function findNoteByTitle(
+  viewer: NoteViewer,
+  title: string,
+): Promise<NoteRef | null> {
+  const index = await titleIndex(viewer);
   const found = index.get(normalizeTitle(title));
   return found ? toRef(found) : null;
 }
 
 /** Full detail addressed by title, which is how agents refer to a note. */
-export async function getNoteByTitle(title: string): Promise<NoteDetailDTO | null> {
-  const ref = await findNoteByTitle(title);
-  return ref ? getNote(ref.id) : null;
+export async function getNoteByTitle(
+  viewer: NoteViewer,
+  title: string,
+): Promise<NoteDetailDTO | null> {
+  const ref = await findNoteByTitle(viewer, title);
+  return ref ? getNote(viewer, ref.id) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -411,9 +455,11 @@ export async function rebuildAllLinks(): Promise<number> {
 // ---------------------------------------------------------------------------
 
 export async function createNote(
+  viewer: NoteViewer,
   input: NoteCreateInput,
   author: NoteAuthor = SYSTEM_AUTHOR,
 ): Promise<NoteDetailDTO> {
+  requireNotePermission(viewer, 'notes:create');
   const index = await titleIndex();
   if (index.has(normalizeTitle(input.title))) throw new DuplicateNoteTitleError(input.title);
 
@@ -447,15 +493,22 @@ export async function createNote(
   await rebuildAllLinks();
 
   emitEvent('note.changed', { id, action: 'created', title: input.title });
-  return (await getNote(id))!;
+  // The creator gets its own note back even without a read permission.
+  return (await loadDetail(viewer, id, undefined))!;
 }
 
 export async function updateNote(
+  viewer: NoteViewer,
   id: string,
   input: NoteUpdateInput,
 ): Promise<NoteDetailDTO | null> {
-  const [current] = await db.select().from(notes).where(eq(notes.id, id)).limit(1);
+  const [current] = await db
+    .select()
+    .from(notes)
+    .where(and(eq(notes.id, id), readableNotes(viewer)))
+    .limit(1);
   if (!current) return null;
+  await assertWritable(viewer, id);
 
   const patch: Partial<typeof notes.$inferInsert> = { updatedAt: new Date() };
   let renamed = false;
@@ -494,7 +547,11 @@ export async function updateNote(
     action: renamed ? 'renamed' : 'updated',
     title: patch.title ?? current.title,
   });
-  return getNote(id);
+  return getNote(viewer, id);
+}
+
+async function assertWritable(viewer: NoteViewer, id: string): Promise<void> {
+  if (!(await canWriteNote(viewer, id))) throw forbidden('No tienes permiso para modificar esta nota');
 }
 
 /**
@@ -506,16 +563,18 @@ export async function updateNote(
  * That is what keeps two concurrent agents from losing one of the entries.
  */
 export async function appendToNote(
+  viewer: NoteViewer,
   input: NoteAppendInput,
   author: NoteAuthor = SYSTEM_AUTHOR,
 ): Promise<{ detail: NoteDetailDTO; created: boolean }> {
-  const existing = await findNoteByTitle(input.title);
+  const existing = await findNoteByTitle(viewer, input.title);
 
   if (!existing) {
     if (!input.createIfMissing) throw new NoteNotFoundError(input.title);
 
     try {
       const detail = await createNote(
+        viewer,
         {
           title: input.title,
           contentMd: input.contentMd,
@@ -528,15 +587,18 @@ export async function appendToNote(
     } catch (error) {
       // Another request created the same title in the meantime: append to it.
       if (!(error instanceof DuplicateNoteTitleError)) throw error;
+      if (!(await findNoteByTitle(viewer, input.title))) throw error;
     }
   }
 
-  const target = existing ?? (await findNoteByTitle(input.title));
+  const target = existing ?? (await findNoteByTitle(viewer, input.title));
   if (!target) throw new NoteConflictError();
 
   const separator = input.separator ?? '\n\n';
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
+    await assertWritable(viewer, target.id);
+
     const [current] = await db
       .select({ contentMd: notes.contentMd })
       .from(notes)
@@ -557,7 +619,7 @@ export async function appendToNote(
     if (updated.length > 0) {
       await rebuildLinks(target.id);
       emitEvent('note.changed', { id: target.id, action: 'appended', title: input.title });
-      return { detail: (await getNote(target.id))!, created: false };
+      return { detail: (await getNote(viewer, target.id))!, created: false };
     }
   }
 
@@ -571,16 +633,18 @@ export async function appendToNote(
  * rebuilds the link graph and keeps its id.
  */
 export async function upsertNoteByTitle(
+  viewer: NoteViewer,
   input: NoteUpsertInput,
   author: NoteAuthor = SYSTEM_AUTHOR,
 ): Promise<{ detail: NoteDetailDTO; created: boolean }> {
-  const existing = await findNoteByTitle(input.title);
+  const existing = await findNoteByTitle(viewer, input.title);
 
   if (!existing) {
     if (!input.createIfMissing) throw new NoteNotFoundError(input.title);
 
     try {
       const detail = await createNote(
+        viewer,
         {
           title: input.title,
           contentMd: input.contentMd,
@@ -592,22 +656,23 @@ export async function upsertNoteByTitle(
       return { detail, created: true };
     } catch (error) {
       if (!(error instanceof DuplicateNoteTitleError)) throw error;
+      if (!(await findNoteByTitle(viewer, input.title))) throw error;
       // Lost the creation race: fall through and replace the winner's body.
     }
   }
 
-  const target = existing ?? (await findNoteByTitle(input.title));
+  const target = existing ?? (await findNoteByTitle(viewer, input.title));
   if (!target) throw new NoteConflictError();
 
   if (input.expectedUpdatedAt) {
-    const current = await getNote(target.id);
+    const current = await getNote(viewer, target.id);
     if (!current) throw new NoteNotFoundError(input.title);
     if (new Date(current.note.updatedAt).getTime() !== new Date(input.expectedUpdatedAt).getTime()) {
       throw new NoteConflictError('La nota cambió desde la versión que leíste');
     }
   }
 
-  const detail = await updateNote(target.id, {
+  const detail = await updateNote(viewer, target.id, {
     contentMd: input.contentMd,
     ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
     ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
@@ -617,7 +682,8 @@ export async function upsertNoteByTitle(
   return { detail, created: false };
 }
 
-export async function deleteNote(id: string): Promise<boolean> {
+export async function deleteNote(viewer: NoteViewer, id: string): Promise<boolean> {
+  requireHuman(viewer, 'eliminar notas');
   const [row] = await db
     .delete(notes)
     .where(eq(notes.id, id))
@@ -646,9 +712,11 @@ export type ImportSummary = {
  * folder can only add.
  */
 export async function importNotes(
+  viewer: NoteViewer,
   input: NoteImportInput,
   author: NoteAuthor = SYSTEM_AUTHOR,
 ): Promise<ImportSummary> {
+  requireHuman(viewer, 'importar notas');
   const index = await titleIndex();
   const summary: ImportSummary = { created: 0, updated: 0, skipped: 0, titles: [] };
 
@@ -712,7 +780,8 @@ export async function importNotes(
 export type ExportedNote = { fileName: string; contents: string };
 
 /** Every note as a standalone Markdown file, ready to drop into a vault. */
-export async function exportNotes(): Promise<ExportedNote[]> {
+export async function exportNotes(viewer: NoteViewer): Promise<ExportedNote[]> {
+  requireHuman(viewer, 'exportar notas');
   const rows = await db.select().from(notes).orderBy(asc(notes.title));
   const used = new Set<string>();
   const files: ExportedNote[] = [];
@@ -740,4 +809,62 @@ export async function exportNotes(): Promise<ExportedNote[]> {
   }
 
   return files;
+}
+
+// ---------------------------------------------------------------------------
+// Visibility and ACL: a person's decision
+// ---------------------------------------------------------------------------
+
+export async function getNoteAccess(viewer: NoteViewer, id: string): Promise<NoteAccessDTO | null> {
+  requireHuman(viewer, 'gestionar permisos de notas');
+
+  const [note] = await db
+    .select({ visibility: notes.visibility })
+    .from(notes)
+    .where(eq(notes.id, id))
+    .limit(1);
+  if (!note) return null;
+
+  const shares = await db
+    .select({ agentId: noteShares.agentId, canWrite: noteShares.canWrite })
+    .from(noteShares)
+    .where(eq(noteShares.noteId, id));
+
+  return { visibility: note.visibility, shares };
+}
+
+/** Replaces both at once. The body and `updatedAt` are left alone. */
+export async function setNoteAccess(
+  viewer: NoteViewer,
+  id: string,
+  input: NoteAccessInput,
+): Promise<NoteAccessDTO | null> {
+  requireHuman(viewer, 'cambiar la visibilidad de una nota');
+
+  if (input.shares.length > 0) {
+    const found = await db
+      .select({ id: agents.id })
+      .from(agents)
+      .where(inArray(agents.id, input.shares.map((share) => share.agentId)));
+    if (found.length !== input.shares.length) throw invalid('Alguno de los agentes no existe');
+  }
+
+  const updated = await db.transaction(async (tx) => {
+    const [note] = await tx
+      .update(notes)
+      .set({ visibility: input.visibility })
+      .where(eq(notes.id, id))
+      .returning({ title: notes.title });
+    if (!note) return null;
+
+    await tx.delete(noteShares).where(eq(noteShares.noteId, id));
+    if (input.shares.length > 0) {
+      await tx.insert(noteShares).values(input.shares.map((share) => ({ noteId: id, ...share })));
+    }
+    return note;
+  });
+  if (!updated) return null;
+
+  emitEvent('note.changed', { id, action: 'access', title: updated.title });
+  return getNoteAccess(viewer, id);
 }

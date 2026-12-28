@@ -21,6 +21,7 @@ import { toast } from 'sonner';
 
 import { AgentPlacementFields, type AgentPlacement } from '@/components/agents/agent-fields';
 import { DelegateDialog } from '@/components/agents/delegate-dialog';
+import { NotePermissions } from '@/components/agents/note-permissions';
 import { NewTokenDialog } from '@/components/agents/token-dialog';
 import {
   AlertDialog,
@@ -234,6 +235,15 @@ export function AgentDetail({
 
       {agent.directAccess && <QuickStart baseUrl={baseUrl} />}
 
+      {agent.directAccess && (
+        <NotePermissions
+          key={agent.notePermissions.join()}
+          agentId={agent.id}
+          granted={agent.notePermissions}
+          onSaved={() => router.refresh()}
+        />
+      )}
+
       <Section
         icon={<KeyRound className="size-4 text-muted-foreground" />}
         title="Tokens"
@@ -242,6 +252,7 @@ export function AgentDetail({
           agent.directAccess && (
             <NewTokenDialog
               agentId={agent.id}
+              notePermissions={agent.notePermissions}
               baseUrl={baseUrl}
               onCreated={() => router.refresh()}
             />

@@ -138,11 +138,19 @@ export type ApprovalDTO = {
 // Notes
 // ---------------------------------------------------------------------------
 
+export type NoteVisibility = 'private' | 'shared' | 'workspace';
+
+export type NoteAccessDTO = {
+  visibility: NoteVisibility;
+  shares: { agentId: string; canWrite: boolean }[];
+};
+
 export type NoteDTO = {
   id: string;
   title: string;
   contentMd: string;
   source: 'app' | 'obsidian';
+  visibility: NoteVisibility;
   authorType: 'human' | 'agent' | 'system';
   authorId: string | null;
   authorName: string;
@@ -203,6 +211,7 @@ export type AgentDTO = {
   platform: string | null;
   /** Whether the agent may hold tokens and call the API/MCP itself. */
   directAccess: boolean;
+  notePermissions: string[];
   description: string | null;
   capabilities: string[];
   status: 'active' | 'paused' | 'archived';

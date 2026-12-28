@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { isValidMimeType } from '@/lib/mime';
 
-import { isAgentScope } from '@/lib/agent-token';
+import { isAgentScope, NOTE_SCOPES } from '@/lib/agent-token';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/constants';
 import { parseRecurrence } from '@/lib/recurrence';
 import { isWebhookPattern } from '@/lib/webhook';
@@ -283,11 +283,24 @@ export const agentGroupUpdateSchema = z.object({
   sortOrder: z.number().int().min(0).max(10_000).optional(),
 });
 
+export const noteVisibilitySchema = z.enum(['private', 'shared', 'workspace']);
+
+export const noteAccessSchema = z.object({
+  visibility: noteVisibilitySchema,
+  shares: z
+    .array(z.object({ agentId: z.uuid(), canWrite: z.boolean() }))
+    .max(200)
+    .refine((shares) => new Set(shares.map((share) => share.agentId)).size === shares.length, {
+      message: 'Hay un agente repetido',
+    }),
+});
+
 export const agentCreateSchema = z.object({
   name: z.string().trim().min(1, 'El nombre es obligatorio').max(120),
   groupId: z.uuid().nullish(),
   platform: z.string().trim().max(60).nullish(),
-  directAccess: z.boolean().default(true),
+  directAccess: z.boolean().default(false),
+  notePermissions: z.array(z.enum(NOTE_SCOPES)).optional(),
   description: z.string().trim().max(2000).nullish(),
   capabilities: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
   status: z.enum(['active', 'paused', 'archived']).default('active'),
@@ -509,6 +522,7 @@ export type NoteListQuery = z.infer<typeof noteListQuerySchema>;
 export type NoteImportInput = z.infer<typeof noteImportSchema>;
 export type AgentGroupCreateInput = z.infer<typeof agentGroupCreateSchema>;
 export type AgentGroupUpdateInput = z.infer<typeof agentGroupUpdateSchema>;
+export type NoteAccessInput = z.infer<typeof noteAccessSchema>;
 export type AgentCreateInput = z.infer<typeof agentCreateSchema>;
 export type AgentUpdateInput = z.infer<typeof agentUpdateSchema>;
 export type TokenCreateInput = z.infer<typeof tokenCreateSchema>;

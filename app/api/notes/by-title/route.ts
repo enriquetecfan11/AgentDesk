@@ -2,6 +2,7 @@ import { HttpError, json, parseJson, requireApiUser, route } from '@/lib/api/htt
 import { mapNoteError } from '@/lib/api/note-errors';
 import { logActivity } from '@/lib/domain/activity';
 import { getNoteByTitle, upsertNoteByTitle } from '@/lib/domain/notes';
+import { HUMAN_VIEWER } from '@/lib/domain/note-access';
 import { noteUpsertSchema } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
     const title = new URL(request.url).searchParams.get('title')?.trim();
     if (!title) throw new HttpError(422, 'Falta el parámetro title');
 
-    const detail = await getNoteByTitle(title);
+    const detail = await getNoteByTitle(HUMAN_VIEWER, title);
     if (!detail) throw new HttpError(404, 'Nota no encontrada');
 
     return json(detail);
@@ -30,7 +31,7 @@ export async function PUT(request: Request) {
 
     let result;
     try {
-      result = await upsertNoteByTitle(input, { type: 'human', id: user.id, name: user.name });
+      result = await upsertNoteByTitle(HUMAN_VIEWER, input, { type: 'human', id: user.id, name: user.name });
     } catch (error) {
       mapNoteError(error);
     }

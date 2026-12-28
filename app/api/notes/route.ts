@@ -2,6 +2,7 @@ import { HttpError, json, parseJson, requireApiUser, route } from '@/lib/api/htt
 import { noteFiltersFromUrl } from '@/lib/api/query';
 import { logActivity } from '@/lib/domain/activity';
 import { createNote, DuplicateNoteTitleError, listNotesPage } from '@/lib/domain/notes';
+import { HUMAN_VIEWER } from '@/lib/domain/note-access';
 import { noteCreateSchema } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
     await requireApiUser();
 
     const { filters, limit, offset } = noteFiltersFromUrl(request.url);
-    return json(await listNotesPage(filters, limit, offset));
+    return json(await listNotesPage(HUMAN_VIEWER, filters, limit, offset));
   });
 }
 
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
 
     let detail;
     try {
-      detail = await createNote(input, { type: 'human', id: user.id, name: user.name });
+      detail = await createNote(HUMAN_VIEWER, input, { type: 'human', id: user.id, name: user.name });
     } catch (error) {
       if (error instanceof DuplicateNoteTitleError) throw new HttpError(409, error.message);
       throw error;

@@ -17,8 +17,14 @@ export const TOKEN_DISPLAY_PREFIX_LENGTH = 12;
 export const AGENT_SCOPES = [
   'tasks:read',
   'tasks:write',
-  'notes:read',
-  'notes:write',
+  'notes:read:own',
+  'notes:read:shared',
+  'notes:read:all',
+  'notes:create',
+  'notes:update:own',
+  'notes:update:shared',
+  'notes:submit',
+  'notes:history',
   'projects:read',
   'projects:write',
   'delegations:read',
@@ -30,13 +36,36 @@ export const AGENT_SCOPES = [
 
 export type AgentScope = (typeof AGENT_SCOPES)[number];
 
+/** Note scopes are also agent permissions: a token never holds more than its agent. */
+export type NoteScope = Extract<AgentScope, `notes:${string}`>;
+
+export const NOTE_SCOPES = AGENT_SCOPES.filter((scope): scope is NoteScope =>
+  scope.startsWith('notes:'),
+);
+
+export const NOTE_READ_SCOPES: NoteScope[] = ['notes:read:own', 'notes:read:shared', 'notes:read:all'];
+export const NOTE_UPDATE_SCOPES: NoteScope[] = ['notes:update:own', 'notes:update:shared'];
+/** Enough to enter the append/upsert endpoints; the domain decides the rest. */
+export const NOTE_WRITE_SCOPES: NoteScope[] = ['notes:create', ...NOTE_UPDATE_SCOPES];
+
+/** What a token is really worth: its scopes, cut down to the agent's note permissions. */
+export function effectiveScopes(
+  granted: readonly string[],
+  notePermissions: readonly string[],
+): string[] {
+  const expanded = granted.includes('*') ? AGENT_SCOPES : granted.filter(isAgentScope);
+  return [...new Set<string>(expanded)].filter(
+    (scope) => !scope.startsWith('notes:') || notePermissions.includes(scope),
+  );
+}
+
 /**
  * Groups are only a convenience for the UI: the token always stores the
  * explicit list of scopes it was granted.
  */
 export const SCOPE_GROUPS: { area: string; label: string; scopes: AgentScope[] }[] = [
   { area: 'tasks', label: 'Tareas', scopes: ['tasks:read', 'tasks:write'] },
-  { area: 'notes', label: 'Notas', scopes: ['notes:read', 'notes:write'] },
+  { area: 'notes', label: 'Notas', scopes: NOTE_SCOPES },
   { area: 'projects', label: 'Proyectos', scopes: ['projects:read', 'projects:write'] },
   { area: 'delegations', label: 'Delegaciones', scopes: ['delegations:read', 'delegations:write'] },
   { area: 'runs', label: 'Runs', scopes: ['runs:read', 'runs:write'] },
@@ -46,8 +75,14 @@ export const SCOPE_GROUPS: { area: string; label: string; scopes: AgentScope[] }
 export const SCOPE_LABELS: Record<AgentScope, string> = {
   'tasks:read': 'Leer tareas',
   'tasks:write': 'Crear y modificar tareas',
-  'notes:read': 'Leer notas',
-  'notes:write': 'Escribir notas',
+  'notes:read:own': 'Leer sus propias notas',
+  'notes:read:shared': 'Leer notas compartidas y del workspace',
+  'notes:read:all': 'Leer todas las notas, privadas incluidas',
+  'notes:create': 'Crear notas (nacen privadas)',
+  'notes:update:own': 'Modificar sus propias notas',
+  'notes:update:shared': 'Modificar notas compartidas con escritura',
+  'notes:submit': 'Enviar notas a revisión (aún sin operaciones)',
+  'notes:history': 'Ver el historial de notas (aún sin operaciones)',
   'projects:read': 'Leer proyectos',
   'projects:write': 'Escribir proyectos',
   'delegations:read': 'Leer delegaciones',

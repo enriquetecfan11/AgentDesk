@@ -71,7 +71,7 @@ describe('hasScope', () => {
   });
 
   it('keeps read implication inside the same area', () => {
-    expect(hasScope(['tasks:write'], 'notes:read')).toBe(false);
+    expect(hasScope(['tasks:write'], 'notes:read:own')).toBe(false);
   });
 
   it('works with the full-access set', () => {

@@ -1,5 +1,6 @@
 import { requireApiUser, route } from '@/lib/api/http';
 import { exportNotes } from '@/lib/domain/notes';
+import { HUMAN_VIEWER } from '@/lib/domain/note-access';
 import { formatDateOnly } from '@/lib/dates';
 import { createZip } from '@/lib/zip';
 
@@ -16,7 +17,7 @@ export async function GET() {
   return route(async () => {
     await requireApiUser();
 
-    const files = await exportNotes();
+    const files = await exportNotes(HUMAN_VIEWER);
     const zip = createZip(
       files.map((file) => ({ name: file.fileName, content: file.contents })),
     );

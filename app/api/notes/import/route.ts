@@ -1,6 +1,7 @@
 import { json, parseJson, requireApiUser, route } from '@/lib/api/http';
 import { logActivity } from '@/lib/domain/activity';
 import { importNotes } from '@/lib/domain/notes';
+import { HUMAN_VIEWER } from '@/lib/domain/note-access';
 import { noteImportSchema } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
     const user = await requireApiUser();
     const input = await parseJson(request, noteImportSchema);
 
-    const summary = await importNotes(input, { type: 'human', id: user.id, name: user.name });
+    const summary = await importNotes(HUMAN_VIEWER, input, { type: 'human', id: user.id, name: user.name });
 
     await logActivity({
       actor: { type: 'human', id: user.id, name: user.name },

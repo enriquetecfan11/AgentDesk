@@ -16,7 +16,6 @@ vi.mock('@/lib/domain/notes', async (original) => ({
   ...(await import('./fake-domain')).notes,
 }));
 
-import { DELETE as deleteNoteRoute } from '@/app/api/v1/notes/[id]/route';
 import { DELETE, PATCH } from '@/app/api/v1/tasks/[id]/route';
 import { POST } from '@/app/api/v1/tasks/route';
 import { callTool } from '@/lib/mcp';
@@ -147,16 +146,10 @@ describe('destructive operations', () => {
     expect(db.approvals.filter((a) => a.consumedAt)).toHaveLength(1);
   });
 
-  it('an agent cannot delete a human note', async () => {
-    const n = note();
-    expect((await deleteNoteRoute(request('DELETE'), at(n.id))).status).toBe(403);
+  it('an agent has no way to delete notes', async () => {
+    const n = note({ authorType: 'agent', authorId: A });
     expect((await mcp('delete_note', { noteId: n.id })).isError).toBe(true);
     expect(db.notes.has(n.id)).toBe(true);
-  });
-
-  it('but can delete its own', async () => {
-    const n = note({ authorType: 'agent', authorId: A });
-    expect((await deleteNoteRoute(request('DELETE'), at(n.id))).status).toBe(204);
   });
 });
 

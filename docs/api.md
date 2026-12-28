@@ -180,7 +180,7 @@ BASE="http://192.168.1.50:3000"
 # 1. Crea el agente (necesitas la cookie de sesión del humano)
 AGENT_ID=$(curl -s -b cookies.txt -X POST "$BASE/api/agents" \
   -H 'Content-Type: application/json' \
-  -d '{"name":"Wazuh triage","description":"Revisa CVEs y propone parches","capabilities":["revisar CVEs","informes"]}' \
+  -d '{"name":"Wazuh triage","description":"Revisa CVEs y propone parches","capabilities":["revisar CVEs","informes"],"directAccess":true}' \
   | jq -r .agent.id)
 
 # 2. Emite un token. El valor del campo "secret" solo aparece aquí.
@@ -211,7 +211,10 @@ en la siguiente petición, sin caché de por medio.
 | Scope | Permite |
 |---|---|
 | `tasks:read` / `tasks:write` | Leer / crear, editar y borrar tareas |
-| `notes:read` / `notes:write` | Leer / escribir notas |
+| `notes:read:own` / `:shared` / `:all` | Leer las propias / compartidas y workspace / todas |
+| `notes:create` | Crear notas (nacen privadas) |
+| `notes:update:own` / `:shared` | Modificar las propias / las compartidas con escritura |
+| `notes:submit` / `notes:history` | Reservados: aún no hay operaciones |
 | `projects:read` / `projects:write` | Leer / crear proyectos |
 | `delegations:read` / `delegations:write` | Ver la cola / aceptar y cerrar delegaciones |
 | `runs:read` / `runs:write` | Leer / abrir runs, escribir logs y adjuntar artefactos |
@@ -222,6 +225,13 @@ Dos reglas que ahorran configuraciones rotas:
 - **Escribir implica leer** en la misma área: `tasks:write` ya concede `tasks:read`.
 - Un token también puede llevar `"*"`, que concede todo. La UI no lo ofrece; existe para scripts
   de administración.
+
+### Permisos y visibilidad de notas
+
+Los scopes `notes:*` de un token nunca superan los **permisos de notas** del agente (en su ficha;
+ninguno por defecto). Una nota es **privada**, **compartida** (ACL por agente, lectura o
+escritura) o **workspace**. `notes:read:all` lee todas, privadas incluidas. Los agentes no cambian
+permisos ni visibilidad, ni exportan o borran notas.
 
 Si falta un scope, la respuesta es `403` con el nombre del scope que falta, no un `404`. Un token
 inválido, revocado o caducado devuelve `401`.
@@ -404,10 +414,10 @@ en un segundo provoca un render, no cincuenta.
 | `GET` `PATCH` `DELETE` | `/api/v1/tasks/:id` | `tasks:read` / `tasks:write` |
 | `GET` `POST` | `/api/v1/tasks/:id/comments` | `tasks:read` / `tasks:write` |
 | `GET` `POST` | `/api/v1/projects` | `projects:read` / `projects:write` |
-| `GET` `POST` | `/api/v1/notes` | `notes:read` / `notes:write` |
-| `GET` `PUT` | `/api/v1/notes/by-title` | `notes:read` / `notes:write` |
-| `POST` | `/api/v1/notes/append` | `notes:write` |
-| `GET` `PATCH` `DELETE` | `/api/v1/notes/:id` | `notes:read` / `notes:write` |
+| `GET` `POST` | `/api/v1/notes` | `notes:read:*` / `notes:create` |
+| `GET` `PUT` | `/api/v1/notes/by-title` | `notes:read:*` / `notes:create` o `notes:update:*` |
+| `POST` | `/api/v1/notes/append` | `notes:create` o `notes:update:*` |
+| `GET` `PATCH` | `/api/v1/notes/:id` | `notes:read:*` / `notes:update:*` |
 | `GET` `POST` | `/api/v1/delegations` | `delegations:read` / `delegations:write` |
 | `GET` `PATCH` | `/api/v1/delegations/:id` | `delegations:read` / `delegations:write` |
 | `GET` `POST` | `/api/v1/runs` | `runs:read` / `runs:write` |

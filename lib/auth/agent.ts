@@ -2,9 +2,10 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import { and, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne, or } from 'drizzle-orm';
 
 import {
+  effectiveScopes,
   hasScope,
   looksLikeAgentToken,
   parseBearerToken,
@@ -50,6 +51,7 @@ export async function resolveAgentToken(raw: string): Promise<AgentActor | null>
       agentId: agents.id,
       agentName: agents.name,
       agentStatus: agents.status,
+      notePermissions: agents.notePermissions,
     })
     .from(apiTokens)
     .innerJoin(agents, eq(agents.id, apiTokens.agentId))
@@ -76,7 +78,7 @@ export async function resolveAgentToken(raw: string): Promise<AgentActor | null>
     agentName: row.agentName,
     agentStatus: row.agentStatus,
     tokenId: row.tokenId,
-    scopes: row.scopes ?? [],
+    scopes: effectiveScopes(row.scopes ?? [], row.notePermissions ?? []),
   };
 }
 
@@ -86,7 +88,10 @@ export async function resolveAgentToken(raw: string): Promise<AgentActor | null>
  * `scope` is optional: an endpoint that only needs a valid identity (like
  * `/api/v1/me`) still gets the actor.
  */
-export async function requireAgent(request: Request, scope?: AgentScope): Promise<AgentActor> {
+export async function requireAgent(
+  request: Request,
+  scope?: AgentScope | AgentScope[],
+): Promise<AgentActor> {
   const raw = parseBearerToken(request.headers.get('authorization'));
   if (!raw) {
     throw new HttpError(401, 'Falta el token de agente (Authorization: Bearer …)');
@@ -99,11 +104,35 @@ export async function requireAgent(request: Request, scope?: AgentScope): Promis
     throw new HttpError(403, 'El agente está archivado');
   }
 
-  if (scope && !hasScope(actor.scopes, scope)) {
-    throw new HttpError(403, `El token no tiene el scope ${scope}`);
+  const accepted = scope === undefined ? [] : [scope].flat();
+  if (accepted.length > 0 && !accepted.some((candidate) => hasScope(actor.scopes, candidate))) {
+    throw new HttpError(403, `El token no tiene el scope ${accepted.join(' o ')}`);
   }
 
   return actor;
+}
+
+/**
+ * The scopes a token is worth right now, for connections that outlive the
+ * request that authenticated them. Empty once it stops being a live credential.
+ */
+export async function currentScopes(tokenId: string): Promise<string[]> {
+  const [row] = await db
+    .select({ scopes: apiTokens.scopes, notePermissions: agents.notePermissions })
+    .from(apiTokens)
+    .innerJoin(agents, eq(agents.id, apiTokens.agentId))
+    .where(
+      and(
+        eq(apiTokens.id, tokenId),
+        isNull(apiTokens.revokedAt),
+        eq(agents.directAccess, true),
+        ne(agents.status, 'archived'),
+        or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, new Date())),
+      ),
+    )
+    .limit(1);
+
+  return row ? effectiveScopes(row.scopes ?? [], row.notePermissions ?? []) : [];
 }
 
 /** Who performed an action, for the activity log. */

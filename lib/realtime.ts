@@ -62,7 +62,10 @@ export function subscriberCount(): number {
  * now every authenticated caller may see the same coarse events.
  */
 export function eventStream(
-  options: { filter?: (event: RealtimeEvent) => boolean; hello?: unknown } = {},
+  options: {
+    filter?: (event: RealtimeEvent) => boolean | Promise<boolean>;
+    hello?: unknown;
+  } = {},
 ): Response {
   const encoder = new TextEncoder();
 
@@ -88,9 +91,16 @@ export function eventStream(
 
       write({ type: 'hello', data: options.hello ?? { at: new Date().toISOString() } });
 
+      // Chained so an asynchronous filter never reorders events. A filter that
+      // fails sends nothing.
+      let queue = Promise.resolve();
       unsubscribe = subscribe((event) => {
-        if (options.filter && !options.filter(event)) return;
-        write({ type: event.type, data: event.data });
+        queue = queue
+          .then(async () => {
+            if (options.filter && !(await options.filter(event))) return;
+            write({ type: event.type, data: event.data });
+          })
+          .catch((error) => console.error('[realtime] filtro roto', error));
       });
 
       heartbeat = setInterval(() => send(': keep-alive\n\n'), HEARTBEAT_MS);

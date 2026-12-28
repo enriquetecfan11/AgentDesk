@@ -43,7 +43,7 @@ export async function POST(request: Request, { params }: Context) {
       action: 'agent.token_created',
       entityType: 'agent',
       entityId: id,
-      meta: { name: input.name, scopes: input.scopes, prefix: created.token.tokenPrefix },
+      meta: { name: input.name, scopes: created.token.scopes, prefix: created.token.tokenPrefix },
     });
 
     return json(created, { status: 201 });

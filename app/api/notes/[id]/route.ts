@@ -6,6 +6,7 @@ import {
   getNote,
   updateNote,
 } from '@/lib/domain/notes';
+import { HUMAN_VIEWER } from '@/lib/domain/note-access';
 import { noteUpdateSchema } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -19,7 +20,7 @@ export async function GET(_request: Request, { params }: Context) {
     await requireApiUser();
     const id = requireUuid((await params).id, 'Nota no encontrada');
 
-    const detail = await getNote(id);
+    const detail = await getNote(HUMAN_VIEWER, id);
     if (!detail) throw new HttpError(404, 'Nota no encontrada');
 
     return json(detail);
@@ -35,7 +36,7 @@ export async function PATCH(request: Request, { params }: Context) {
 
     let detail;
     try {
-      detail = await updateNote(id, input);
+      detail = await updateNote(HUMAN_VIEWER, id, input);
     } catch (error) {
       if (error instanceof DuplicateNoteTitleError) throw new HttpError(409, error.message);
       throw error;
@@ -61,10 +62,10 @@ export async function DELETE(_request: Request, { params }: Context) {
     const user = await requireApiUser();
     const id = requireUuid((await params).id, 'Nota no encontrada');
 
-    const detail = await getNote(id);
+    const detail = await getNote(HUMAN_VIEWER, id);
     if (!detail) throw new HttpError(404, 'Nota no encontrada');
 
-    await deleteNote(id);
+    await deleteNote(HUMAN_VIEWER, id);
 
     await logActivity({
       actor: { type: 'human', id: user.id, name: user.name },

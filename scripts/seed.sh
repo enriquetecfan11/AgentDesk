@@ -153,9 +153,9 @@ info "«Reforma del salón» (REF) y «Curso de Proxmox» (PROX)"
 step "4. Agente y token"
 # ---------------------------------------------------------------------------
 
-AGENT_ID="$(post /api/agents '{"name":"Investigador","description":"Lee fuentes, resume y deja informes como artefactos.","capabilities":["revisar CVEs","resumir documentación","buscar en la web"]}' | jget agent.id)"
+AGENT_ID="$(post /api/agents '{"name":"Investigador","description":"Lee fuentes, resume y deja informes como artefactos.","capabilities":["revisar CVEs","resumir documentación","buscar en la web"],"directAccess":true,"notePermissions":["notes:read:own","notes:read:shared","notes:create","notes:update:own"]}' | jget agent.id)"
 
-AGENT_TOKEN="$(post "/api/agents/$AGENT_ID/tokens" '{"name":"principal","scopes":["tasks:read","tasks:write","notes:read","notes:write","projects:read","delegations:read","delegations:write","runs:read","runs:write","activity:read"]}' | jget secret)"
+AGENT_TOKEN="$(post "/api/agents/$AGENT_ID/tokens" '{"name":"principal","scopes":["tasks:read","tasks:write","notes:read:own","notes:read:shared","notes:create","notes:update:own","projects:read","delegations:read","delegations:write","runs:read","runs:write","activity:read"]}' | jget secret)"
 
 info "agente «Investigador» creado con un token de acceso completo"
 

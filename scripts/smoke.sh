@@ -413,12 +413,12 @@ step "10. Agentes, tokens y API v1"
 # auth_api usa el token del agente; el resto de la sección lo usa para hablar
 # con /api/v1 como lo haría un agente de verdad.
 agent="$(curl -fsS -b "$JAR" -X POST "$BASE/api/agents" -H 'Content-Type: application/json' \
-  -d '{"name":"Agente de humo","description":"Pruebas automáticas","capabilities":["revisar CVEs","informes"]}')"
+  -d '{"name":"Agente de humo","description":"Pruebas automáticas","capabilities":["revisar CVEs","informes"],"directAccess":true,"notePermissions":["notes:read:own","notes:create","notes:update:own"]}')"
 AGENT_ID="$(printf '%s' "$agent" | jget agent.id)"
 [ -n "$AGENT_ID" ] && ok "agente creado" || bad "no se creó el agente"
 
 token="$(curl -fsS -b "$JAR" -X POST "$BASE/api/agents/$AGENT_ID/tokens" -H 'Content-Type: application/json' \
-  -d '{"name":"humo","scopes":["tasks:read","tasks:write","delegations:read","delegations:write","runs:read","runs:write","notes:read","notes:write"]}')"
+  -d '{"name":"humo","scopes":["tasks:read","tasks:write","delegations:read","delegations:write","runs:read","runs:write","notes:read:own","notes:create","notes:update:own"]}')"
 AGENT_TOKEN="$(printf '%s' "$token" | jget secret)"
 TOKEN_ID="$(printf '%s' "$token" | jget token.id)"
 case "$AGENT_TOKEN" in
@@ -482,10 +482,8 @@ stale="$(status -H "Authorization: Bearer $AGENT_TOKEN" -X PUT "$BASE/api/v1/not
 [ "$(auth_api "$BASE/api/v1/notes?authorType=agent&limit=1" | jget notes.0.authorType)" = "agent" ] \
   && ok "el listado filtra por autor y pagina" || bad "el filtro por autor no funciona"
 
-[ "$(status -H "Authorization: Bearer $AGENT_TOKEN" -X DELETE "$BASE/api/v1/notes/$AGENT_NOTE_ID")" = "204" ] \
-  && ok "el agente borra su nota" || bad "el borrado de la nota falló"
-[ "$(status -H "Authorization: Bearer $AGENT_TOKEN" "$BASE/api/v1/notes/$AGENT_NOTE_ID")" = "404" ] \
-  && ok "y después ya no existe" || bad "la nota borrada sigue respondiendo"
+[ "$(status -H "Authorization: Bearer $AGENT_TOKEN" -X DELETE "$BASE/api/v1/notes/$AGENT_NOTE_ID")" = "405" ] \
+  && ok "un agente no puede borrar notas" || bad "el agente tiene una vía de borrado"
 
 # Tareas a través de la API de agentes.
 task="$(auth_api -X POST "$BASE/api/v1/tasks" -H 'Content-Type: application/json' \
@@ -584,7 +582,7 @@ detail="$(auth_api "$BASE/api/v1/runs/$RUN_ID")"
 
 # Aislamiento entre agentes.
 other="$(curl -fsS -b "$JAR" -X POST "$BASE/api/agents" -H 'Content-Type: application/json' \
-  -d '{"name":"Agente vecino de humo"}')"
+  -d '{"name":"Agente vecino de humo","directAccess":true}')"
 OTHER_AGENT_ID="$(printf '%s' "$other" | jget agent.id)"
 other_token="$(curl -fsS -b "$JAR" -X POST "$BASE/api/agents/$OTHER_AGENT_ID/tokens" -H 'Content-Type: application/json' \
   -d '{"name":"humo","scopes":["runs:read","runs:write","tasks:read","delegations:read"]}')"

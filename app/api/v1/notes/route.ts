@@ -1,8 +1,10 @@
 import { HttpError, json, parseJson, route } from '@/lib/api/http';
 import { noteFiltersFromUrl } from '@/lib/api/query';
+import { NOTE_READ_SCOPES } from '@/lib/agent-token';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
 import { createNote, DuplicateNoteTitleError, listNotesPage } from '@/lib/domain/notes';
+import { agentViewer } from '@/lib/domain/note-access';
 import { noteCreateSchema } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -17,10 +19,10 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(request: Request) {
   return route(async () => {
-    await requireAgent(request, 'notes:read');
+    const actor = await requireAgent(request, NOTE_READ_SCOPES);
 
     const { filters, limit, offset } = noteFiltersFromUrl(request.url);
-    return json(await listNotesPage(filters, limit, offset));
+    return json(await listNotesPage(agentViewer(actor), filters, limit, offset));
   });
 }
 
@@ -33,12 +35,12 @@ export async function GET(request: Request) {
  */
 export async function POST(request: Request) {
   return route(async () => {
-    const actor = await requireAgent(request, 'notes:write');
+    const actor = await requireAgent(request, 'notes:create');
     const input = await parseJson(request, noteCreateSchema);
 
     let detail;
     try {
-      detail = await createNote(input, agentActivityActor(actor));
+      detail = await createNote(agentViewer(actor), input, agentActivityActor(actor));
     } catch (error) {
       if (error instanceof DuplicateNoteTitleError) throw new HttpError(409, error.message);
       throw error;

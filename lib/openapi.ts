@@ -515,7 +515,7 @@ export function buildOpenApi(baseUrl: string) {
           operationId: 'listNotes',
           summary: 'Lista de notas',
           description:
-            'Scope `notes:read`. Devuelve la página, `total` y `nextOffset` (`null` en la última).',
+            'Scopes `notes:read:*`. Solo notas legibles. Devuelve la página, `total` y `nextOffset` (`null` en la última).',
           parameters: [
             { name: 'q', in: 'query', schema: { type: 'string' } },
             { name: 'projectId', in: 'query', schema: { type: 'string', format: 'uuid' } },
@@ -547,7 +547,7 @@ export function buildOpenApi(baseUrl: string) {
           operationId: 'createNote',
           summary: 'Crea una nota',
           description:
-            'Scope `notes:write`. El título es la identidad: dos notas no pueden llamarse igual (409). El autor sale del token.',
+            'Scope `notes:create`. La nota nace privada. El título es la identidad: dos notas no pueden llamarse igual (409). El autor sale del token.',
           requestBody: jsonBody('NoteCreate'),
           responses: {
             201: jsonResponse('Nota creada', 'NoteEnvelope'),
@@ -564,7 +564,7 @@ export function buildOpenApi(baseUrl: string) {
           operationId: 'appendNote',
           summary: 'Añade Markdown a una nota (la crea si no existe)',
           description:
-            'Scope `notes:write`. La escritura es atómica por nota. 201 si la creó, 200 si solo añadió. ' +
+            'Scope `notes:create` o `notes:update:*` según la nota. La escritura es atómica por nota. 201 si la creó, 200 si solo añadió. ' +
             'Si el cuerpo resultante supera 200 000 caracteres devuelve 422.',
           requestBody: jsonBody('NoteAppend'),
           responses: {
@@ -584,7 +584,7 @@ export function buildOpenApi(baseUrl: string) {
           operationId: 'getNoteByTitle',
           summary: 'Una nota por título',
           description:
-            'Scope `notes:read`. El título va en `?title=` porque puede contener `/`, `#` o acentos. ' +
+            'Scopes `notes:read:*`. El título va en `?title=` porque puede contener `/`, `#` o acentos. ' +
             'La búsqueda ignora mayúsculas y acentos.',
           parameters: [
             { name: 'title', in: 'query', required: true, schema: { type: 'string' } },
@@ -602,7 +602,7 @@ export function buildOpenApi(baseUrl: string) {
           operationId: 'upsertNoteByTitle',
           summary: 'Crea o reemplaza una nota por título',
           description:
-            'Scope `notes:write`. 201 si la creó, 200 si la reemplazó. ' +
+            'Scope `notes:create` o `notes:update:*`. 201 si la creó, 200 si la reemplazó. ' +
             '`createIfMissing: false` convierte una nota ausente en 404; ' +
             '`expectedUpdatedAt` convierte una edición concurrente en 409.',
           requestBody: jsonBody('NoteUpsert'),
@@ -643,20 +643,6 @@ export function buildOpenApi(baseUrl: string) {
             404: errors[404],
             409: { $ref: '#/components/responses/Conflict' },
             422: errors[422],
-          },
-        },
-        delete: {
-          tags: ['Notas'],
-          operationId: 'deleteNote',
-          summary: 'Elimina una nota',
-          description:
-            'Scope `notes:write`. Es destructivo: los enlaces que apuntaban a la nota quedan sin destino. Devuelve 204.',
-          parameters: [taskIdParam],
-          responses: {
-            204: { description: 'Nota eliminada' },
-            401: errors[401],
-            403: errors[403],
-            404: errors[404],
           },
         },
       },

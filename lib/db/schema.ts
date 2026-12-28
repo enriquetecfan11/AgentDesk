@@ -76,6 +76,8 @@ export const artifactKindEnum = pgEnum('artifact_kind', ['file', 'text', 'url'])
 
 export const noteSourceEnum = pgEnum('note_source', ['app', 'obsidian']);
 
+export const noteVisibilityEnum = pgEnum('note_visibility', ['private', 'shared', 'workspace']);
+
 /**
  * How much a task lets the agent working it do on its own.
  *
@@ -271,6 +273,7 @@ export const notes = pgTable(
     title: text('title').notNull(),
     contentMd: text('content_md').notNull().default(''),
     source: noteSourceEnum('source').notNull().default('app'),
+    visibility: noteVisibilityEnum('visibility').notNull().default('private'),
     // Who wrote the note. `authorName` is denormalised for the same reason as
     // in the activity log: the list and the timeline survive agent deletion.
     authorType: actorTypeEnum('author_type').notNull().default('system'),
@@ -330,13 +333,37 @@ export const agents = pgTable('agents', {
   // The system the agent lives in, e.g. "Mara OS". A free label.
   platform: text('platform'),
   // False: registered only. It gets no tokens and none of its tokens work.
-  directAccess: boolean('direct_access').notNull().default(true),
+  directAccess: boolean('direct_access').notNull().default(false),
+  // The most any of its tokens can do with notes. Empty: nothing.
+  notePermissions: text('note_permissions').array().notNull().default([]),
   description: text('description'),
   capabilities: text('capabilities').array().notNull().default([]),
   status: agentStatusEnum('status').notNull().default('active'),
   createdAt,
   updatedAt,
 });
+
+/**
+ * Per-agent access to one note. A row grants reading; `canWrite` adds writing.
+ * Ignored while the note is private.
+ */
+export const noteShares = pgTable(
+  'note_shares',
+  {
+    noteId: uuid('note_id')
+      .notNull()
+      .references(() => notes.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    canWrite: boolean('can_write').notNull().default(false),
+    createdAt,
+  },
+  (t) => [
+    primaryKey({ columns: [t.noteId, t.agentId] }),
+    index('note_shares_agent_idx').on(t.agentId),
+  ],
+);
 
 export const delegations = pgTable(
   'delegations',

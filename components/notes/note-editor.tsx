@@ -14,6 +14,7 @@ import {
 import { useEffect, useState } from 'react';
 
 import { MarkdownView } from '@/components/notes/markdown-view';
+import { NoteAccessDialog } from '@/components/notes/note-access-dialog';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -151,6 +152,8 @@ export function NoteEditor({
             <Eye className="size-3.5" />
             Vista previa
           </Button>
+
+          <NoteAccessDialog noteId={detail.note.id} />
 
           <AlertDialog>
             <AlertDialogTrigger asChild>

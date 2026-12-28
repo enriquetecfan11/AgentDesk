@@ -215,7 +215,7 @@ function EmptyAgents({ hasAgents }: { hasAgents: boolean }) {
   );
 }
 
-const EMPTY_PLACEMENT: AgentPlacement = { groupId: null, platform: '', directAccess: true };
+const EMPTY_PLACEMENT: AgentPlacement = { groupId: null, platform: '', directAccess: false };
 
 /** Creation lives in its own component so the list stays a list. */
 export function NewAgentDialog({

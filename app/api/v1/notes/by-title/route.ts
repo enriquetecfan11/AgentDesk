@@ -1,8 +1,10 @@
 import { HttpError, json, parseJson, route } from '@/lib/api/http';
 import { mapNoteError } from '@/lib/api/note-errors';
+import { NOTE_READ_SCOPES, NOTE_WRITE_SCOPES } from '@/lib/agent-token';
 import { agentActivityActor, requireAgent } from '@/lib/auth/agent';
 import { logActivity } from '@/lib/domain/activity';
 import { getNoteByTitle, upsertNoteByTitle } from '@/lib/domain/notes';
+import { agentViewer } from '@/lib/domain/note-access';
 import { noteUpsertSchema } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -17,12 +19,12 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(request: Request) {
   return route(async () => {
-    await requireAgent(request, 'notes:read');
+    const actor = await requireAgent(request, NOTE_READ_SCOPES);
 
     const title = new URL(request.url).searchParams.get('title')?.trim();
     if (!title) throw new HttpError(422, 'Falta el parámetro title');
 
-    const detail = await getNoteByTitle(title);
+    const detail = await getNoteByTitle(agentViewer(actor), title);
     if (!detail) throw new HttpError(404, 'Nota no encontrada');
 
     return json(detail);
@@ -40,12 +42,12 @@ export async function GET(request: Request) {
  */
 export async function PUT(request: Request) {
   return route(async () => {
-    const actor = await requireAgent(request, 'notes:write');
+    const actor = await requireAgent(request, NOTE_WRITE_SCOPES);
     const input = await parseJson(request, noteUpsertSchema);
 
     let result;
     try {
-      result = await upsertNoteByTitle(input, agentActivityActor(actor));
+      result = await upsertNoteByTitle(agentViewer(actor), input, agentActivityActor(actor));
     } catch (error) {
       mapNoteError(error);
     }

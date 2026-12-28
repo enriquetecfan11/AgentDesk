@@ -47,6 +47,7 @@ const ACTION_LABELS: Record<string, string> = {
   'approval.expired': 'dejó caducar',
   'approval.cancelled': 'canceló la petición',
   'label.created': 'creó la etiqueta',
+  'note.access_changed': 'cambió el acceso a una nota',
   'note.created': 'escribió la nota',
   'note.updated': 'actualizó la nota',
   'note.renamed': 'renombró la nota',

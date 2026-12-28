@@ -17,6 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  effectiveScopes,
   FULL_ACCESS_SCOPES,
   SCOPE_GROUPS,
   scopeLabel,
@@ -34,8 +35,12 @@ const DEFAULT_SCOPES: AgentScope[] = [
   'delegations:write',
   'runs:read',
   'runs:write',
-  'notes:read',
-  'notes:write',
+  'notes:read:own',
+  'notes:read:shared',
+  'notes:read:all',
+  'notes:create',
+  'notes:update:own',
+  'notes:update:shared',
 ];
 
 /**
@@ -47,16 +52,21 @@ const DEFAULT_SCOPES: AgentScope[] = [
  */
 export function NewTokenDialog({
   agentId,
+  notePermissions,
   baseUrl,
   onCreated,
 }: {
   agentId: string;
+  notePermissions: string[];
   baseUrl: string;
   onCreated: () => void;
 }) {
+  // Only what the agent is permitted can be asked for.
+  const available = effectiveScopes(FULL_ACCESS_SCOPES, notePermissions) as AgentScope[];
+  const defaults = effectiveScopes(DEFAULT_SCOPES, notePermissions);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('default');
-  const [scopes, setScopes] = useState<string[]>(DEFAULT_SCOPES);
+  const [scopes, setScopes] = useState<string[]>(defaults);
   const [secret, setSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -64,7 +74,7 @@ export function NewTokenDialog({
 
   function reset() {
     setName('default');
-    setScopes(DEFAULT_SCOPES);
+    setScopes(defaults);
     setSecret(null);
     setCopied(false);
     setMcpCopied(null);
@@ -138,7 +148,10 @@ export function NewTokenDialog({
         size="sm"
         variant="outline"
         className="h-7 gap-1.5 px-2 text-xs"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setScopes(defaults);
+          setOpen(true);
+        }}
       >
         <Plus className="size-3.5" />
         Crear token
@@ -176,16 +189,21 @@ export function NewTokenDialog({
                     className="h-6 px-2 text-[11px] text-muted-foreground"
                     onClick={() =>
                       setScopes(
-                        scopes.length === FULL_ACCESS_SCOPES.length ? [] : [...FULL_ACCESS_SCOPES],
+                        scopes.length === available.length ? [] : available,
                       )
                     }
                   >
-                    {scopes.length === FULL_ACCESS_SCOPES.length ? 'Quitar todos' : 'Seleccionar todos'}
+                    {scopes.length === available.length ? 'Quitar todos' : 'Seleccionar todos'}
                   </Button>
                 </div>
 
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {SCOPE_GROUPS.map((group) => (
+                  {SCOPE_GROUPS.map((group) => ({
+                    ...group,
+                    scopes: group.scopes.filter((scope) => available.includes(scope)),
+                  }))
+                    .filter((group) => group.scopes.length > 0)
+                    .map((group) => (
                     <fieldset key={group.area} className="rounded-md border border-border p-2">
                       <legend className="px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                         {group.label}

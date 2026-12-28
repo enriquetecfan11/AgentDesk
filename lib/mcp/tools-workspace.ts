@@ -16,7 +16,6 @@ import { assertCanRunDelegation, transitionDelegation } from '@/lib/domain/deleg
 import {
   appendToNote,
   createNote,
-  deleteNote,
   DuplicateNoteTitleError,
   getNote,
   getNoteByTitle,
@@ -27,9 +26,10 @@ import {
   updateNote,
   upsertNoteByTitle,
 } from '@/lib/domain/notes';
+import { agentViewer } from '@/lib/domain/note-access';
+import { NOTE_READ_SCOPES, NOTE_UPDATE_SCOPES, NOTE_WRITE_SCOPES } from '@/lib/agent-token';
 import {
   assertAutonomyWithin,
-  assertCanDeleteNote,
   assertCanModifyTask,
   assertNotAssigningToOtherAgent,
   assertNotHeldByOther,
@@ -372,10 +372,10 @@ const listNotesTool: ToolDefinition = {
   },
   schema: listNotesArgs,
   gatedAs: null,
-  scope: 'notes:read',
-  run: async (_ctx: ToolContext, raw) => {
+  scope: NOTE_READ_SCOPES,
+  run: async (ctx: ToolContext, raw) => {
     const args = parseArgs(listNotesArgs, raw);
-    return listNotesPage(
+    return listNotesPage(agentViewer(ctx.actor), 
       {
         search: args.q,
         projectId: args.projectId,
@@ -401,10 +401,10 @@ const getNoteTool: ToolDefinition = {
   },
   schema: getNoteArgs,
   gatedAs: null,
-  scope: 'notes:read',
-  run: async (_ctx: ToolContext, raw) => {
+  scope: NOTE_READ_SCOPES,
+  run: async (ctx: ToolContext, raw) => {
     const { noteId } = parseArgs(getNoteArgs, raw);
-    const note = await getNote(noteId);
+    const note = await getNote(agentViewer(ctx.actor), noteId);
     if (!note) throw new ToolError(`No existe la nota ${noteId}`);
     return note;
   },
@@ -426,10 +426,10 @@ const getNoteByTitleTool: ToolDefinition = {
   },
   schema: getNoteByTitleArgs,
   gatedAs: null,
-  scope: 'notes:read',
-  run: async (_ctx: ToolContext, raw) => {
+  scope: NOTE_READ_SCOPES,
+  run: async (ctx: ToolContext, raw) => {
     const { title } = parseArgs(getNoteByTitleArgs, raw);
-    const note = await getNoteByTitle(title);
+    const note = await getNoteByTitle(agentViewer(ctx.actor), title);
     if (!note) throw new ToolError(`No existe la nota «${title}»`);
     return note;
   },
@@ -451,12 +451,12 @@ const createNoteTool: ToolDefinition = {
   },
   schema: noteCreateSchema,
   gatedAs: null,
-  scope: 'notes:write',
+  scope: 'notes:create',
   run: async (ctx: ToolContext, raw) => {
     const input = parseArgs(noteCreateSchema, raw);
 
     try {
-      const note = await createNote(input, agentActivityActor(ctx.actor));
+      const note = await createNote(agentViewer(ctx.actor), input, agentActivityActor(ctx.actor));
       await logActivity({
         actor: agentActivityActor(ctx.actor),
         action: 'note.created',
@@ -490,12 +490,12 @@ const updateNoteTool: ToolDefinition = {
   },
   schema: updateNoteArgs,
   gatedAs: null,
-  scope: 'notes:write',
+  scope: NOTE_UPDATE_SCOPES,
   run: async (ctx: ToolContext, raw) => {
     const { noteId, ...patch } = parseArgs(updateNoteArgs, raw);
 
     try {
-      const note = await updateNote(noteId, patch);
+      const note = await updateNote(agentViewer(ctx.actor), noteId, patch);
       if (!note) throw new ToolError(`No existe la nota ${noteId}`);
 
       await logActivity({
@@ -533,12 +533,12 @@ const appendNoteTool: ToolDefinition = {
   },
   schema: noteAppendSchema,
   gatedAs: null,
-  scope: 'notes:write',
+  scope: NOTE_WRITE_SCOPES,
   run: async (ctx: ToolContext, raw) => {
     const input = parseArgs(noteAppendSchema, raw);
 
     try {
-      const result = await appendToNote(input, agentActivityActor(ctx.actor));
+      const result = await appendToNote(agentViewer(ctx.actor), input, agentActivityActor(ctx.actor));
       await logActivity({
         actor: agentActivityActor(ctx.actor),
         action: result.created ? 'note.created' : 'note.appended',
@@ -578,12 +578,12 @@ const upsertNoteTool: ToolDefinition = {
   },
   schema: noteUpsertSchema,
   gatedAs: null,
-  scope: 'notes:write',
+  scope: NOTE_WRITE_SCOPES,
   run: async (ctx: ToolContext, raw) => {
     const input = parseArgs(noteUpsertSchema, raw);
 
     try {
-      const result = await upsertNoteByTitle(input, agentActivityActor(ctx.actor));
+      const result = await upsertNoteByTitle(agentViewer(ctx.actor), input, agentActivityActor(ctx.actor));
       await logActivity({
         actor: agentActivityActor(ctx.actor),
         action: result.created ? 'note.created' : 'note.updated',
@@ -596,40 +596,6 @@ const upsertNoteTool: ToolDefinition = {
     } catch (error) {
       noteToolError(error);
     }
-  },
-};
-
-const deleteNoteArgs = z.object({ noteId: uuid });
-
-const deleteNoteTool: ToolDefinition = {
-  name: 'delete_note',
-  description:
-    'Elimina una nota que escribiste tú. Es destructivo: los [[enlaces]] que apuntaban a ella quedan sin destino.',
-  inputSchema: {
-    type: 'object',
-    properties: { noteId: { type: 'string' } },
-    required: ['noteId'],
-    additionalProperties: false,
-  },
-  schema: deleteNoteArgs,
-  gatedAs: null,
-  scope: 'notes:write',
-  run: async (ctx: ToolContext, raw) => {
-    const { noteId } = parseArgs(deleteNoteArgs, raw);
-    const note = await getNote(noteId);
-    if (!note) throw new ToolError(`No existe la nota ${noteId}`);
-
-    assertCanDeleteNote(note.note, ctx.actor);
-    await deleteNote(noteId);
-    await logActivity({
-      actor: agentActivityActor(ctx.actor),
-      action: 'note.deleted',
-      entityType: 'note',
-      entityId: noteId,
-      meta: { title: note.note.title, via: 'mcp' },
-    });
-
-    return { deleted: true, id: noteId, title: note.note.title };
   },
 };
 
@@ -877,7 +843,6 @@ export const WORKSPACE_TOOLS: ToolDefinition[] = [
   updateNoteTool,
   appendNoteTool,
   upsertNoteTool,
-  deleteNoteTool,
   listDelegationsTool,
   updateDelegationTool,
   startRunTool,

@@ -69,6 +69,8 @@ export function humanPaths(): Record<string, Record<string, Json>> {
   add('/api/notes/append', 'post', 'Añadir Markdown a una nota (la crea si no existe)', { body: v.noteAppendSchema, schema: ref('NoteAppendEnvelope'), description: 'Misma semántica que la versión de agentes: 201 si la creó, 200 si solo añadió.' });
   add('/api/notes/by-title', 'get', 'Una nota por título', { schema: ref('NoteDetailEnvelope'), parameters: [{ name: 'title', in: 'query', required: true, schema: { type: 'string' } }] });
   add('/api/notes/by-title', 'put', 'Crear o reemplazar una nota por título', { body: v.noteUpsertSchema, schema: ref('NoteAppendEnvelope') });
+  add('/api/notes/{id}/access', 'get', 'Visibilidad y ACL de una nota');
+  add('/api/notes/{id}/access', 'put', 'Reemplazar visibilidad y ACL', { body: v.noteAccessSchema });
   add('/api/delegations', 'get', 'Lista de delegaciones', { parameters: query('agentId', 'taskId', 'status'), schema: list('delegations', 'Delegation') });
   add('/api/delegations', 'post', 'Crear delegación', { body: v.delegationCreateSchema, status: 201, schema: envelope('delegation', 'Delegation') });
   add('/api/delegations/{id}', 'get', 'Detalle de delegación', { schema: envelope('delegation', 'Delegation') });
