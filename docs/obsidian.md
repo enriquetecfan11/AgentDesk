@@ -1,11 +1,60 @@
 # Integración con Obsidian
 
-Sincroniza en ambos sentidos las notas **vinculadas**. Está desactivada por defecto.
+Dos cosas, ambas desactivadas por defecto y atendidas por el mismo worker:
 
-## Qué hace y qué no
+- **Explorador de vaults** (Notas → Vaults): indexa los dos vaults y permite trabajar con sus
+  archivos.
+- **Notas sincronizadas**: las notas de AgentDesk **vinculadas** a un archivo, con su ciclo
+  editorial.
+
+Git sigue siendo independiente: AgentDesk no ejecuta Git ni toca `.git`.
+
+## Explorador de vaults
+
+El Markdown es la fuente de verdad. PostgreSQL guarda una copia indexada (texto, etiquetas,
+enlaces), el acceso de los agentes y el historial. **Indexar no escribe nada**: no se añaden
+identificadores ni se cambia el frontmatter.
+
+- **Indexado incremental:** un archivo se vuelve a leer solo si cambian su tamaño o sus fechas.
+  Se revisa con el intervalo de Ajustes (60 s por defecto) y tras cada operación.
+- **Se muestran:** carpetas, notas `.md`, adjuntos, frontmatter, etiquetas (del frontmatter y
+  `#en-el-texto`), `[[wikilinks]]`, `![[incrustados]]`, enlaces relativos y backlinks.
+- **Búsqueda:** texto completo, o `#etiqueta`.
+- **Crear, editar, renombrar y mover** notas y carpetas. Se edita el archivo entero, frontmatter
+  incluido; los finales de línea y el BOM se conservan. Los enlaces de otras notas no se reescriben
+  al renombrar.
+- **Eliminar** pide confirmación y **mueve a `trash/`** del mismo vault. Solo lo que ya está en
+  `trash/` se borra del disco, y una carpeta con archivos ocultos o enlaces no se borra.
+- **Conflictos:** cada escritura exige el contenido que viste. Si el archivo cambió, no se escribe
+  nada y eliges: descartar lo tuyo, sobrescribir o guardarlo como copia.
+- **Historial:** cada contenido observado de una nota queda como versión, también las de un archivo
+  borrado fuera («Desaparecidos del disco» → Recuperar).
+- **Renombrados externos:** se reconocen por contenido idéntico (o mismo tamaño y fecha en un
+  adjunto) y conservan identidad, acceso e historial. Si a la vez cambia el texto, es un archivo
+  nuevo y privado.
+- **Adjuntos:** se copian a la base solo cuando alguien los abre (máximo 10 MB).
+
+### Agentes
+
+Todo archivo es **privado**. Una persona puede ponerlo en *workspace* o compartirlo con agentes
+concretos (leer, o proponer cambios). Se aplican los mismos permisos que a las notas: `notes:read:*`
+para leer, `notes:create` para proponer un archivo nuevo y `notes:update:*` para proponer cambios.
+Un agente **nunca escribe**: su propuesta queda pendiente hasta que una persona la aprueba en
+Notas → Vaults → Propuestas. No puede mover ni eliminar. Ver [api.md](api.md#vaults).
+
+### Compatibilidad con ZenNotes
+
+ZenNotes y AgentDesk trabajan sobre los mismos archivos. AgentDesk ignora todo lo oculto
+(`.zennotes`, `.obsidian`, `.git`), no crea archivos propios, respeta `inbox/`, `quick/`,
+`archive/` y `trash/` como carpetas normales y usa `trash/` para eliminar. Si ambos editan a la
+vez, AgentDesk se niega a sobrescribir; ZenNotes no tiene por qué hacer lo mismo.
+
+## Notas sincronizadas
+
+### Qué hace y qué no
 
 - Solo participan las notas vinculadas mediante `agentdesk_id` en el frontmatter. El resto del
-  vault se lee para detectar identificadores, pero no se importa ni se modifica.
+  vault no se convierte en notas ni se modifica por esta vía.
 - Exportar es siempre una decisión de una persona. «Aprobar y exportar» aprueba la versión y la
   escribe en el vault principal; «Descartar y exportar» la descarta y la escribe en el secundario.
   Una nota aprobada no se puede descartar directamente: antes hay que pedir cambios.
@@ -13,9 +62,10 @@ Sincroniza en ambos sentidos las notas **vinculadas**. Está desactivada por def
 - La revisión periódica importa, pero nunca exporta. «Sincronizar» sí envía los cambios de una
   nota que sigue aprobada (o descartada).
 - Si cambian los dos lados no se escribe nada hasta elegir en «Resolver conflicto».
-- No borra archivos. El único borrado es el del origen al mover una nota, tras confirmarlo.
-- No ejecuta Git ni toca `.git`, `.obsidian`, archivos ocultos ni nada que no sea `.md`.
-- Los agentes no tienen ruta REST ni herramienta MCP para nada de esto.
+- La sincronización no borra archivos. El único borrado es el del origen al mover una nota, tras
+  confirmarlo. Si eliminas desde el explorador un archivo vinculado, la nota se desvincula (y se
+  conserva). Un archivo dentro de `trash/` ya no cuenta para su nota.
+- Los agentes no tienen ruta REST ni herramienta MCP para vincular, exportar o resolver.
 - Renombrar un archivo actualiza su ruta, no el título de la nota.
 - La primera vez que se vincula un archivo solo se añade `agentdesk_id`. Al escribir una nota se
   actualizan `agentdesk_id`, `agentdesk_version` y el cuerpo; las demás líneas del frontmatter se
@@ -41,7 +91,10 @@ reglas solo sugieren: la ruta se confirma al exportar.
 
 ## Permisos
 
-El worker necesita leer y escribir en ambos vaults. Usa el propietario y grupo que ya tengan:
+El worker necesita leer y escribir en ambos vaults, y nunca se ejecuta como `root`. Si los
+archivos son de `root` (modos `664`/`775`), sirve `OBSIDIAN_UID=1001` con `OBSIDIAN_GID=0`, que
+escribe por el grupo; lo que cree quedará a nombre de `1001`, así que comprueba que ZenNotes y tu
+sincronización Git pueden seguir modificándolo. Para ver el propietario y el grupo actuales:
 
 ```bash
 stat -c '%u %g %a %n' /srv/nvme/vault /srv/nvme/vault-discarted
@@ -79,8 +132,8 @@ un `docker compose up` posterior sin él dejaría el worker con la versión anti
 | Marcas de conflicto de Git | Resuélvelas en el vault; no se importan. |
 | Restaurar una copia antigua de la base | Desactiva la integración antes, restaura y revisa las rutas: una base atrasada puede ver como cambio externo lo que ella misma exportó, que entrará como pendiente de revisión. |
 
-`backup.sh` incluye estas tablas (también el texto externo de los conflictos abiertos), pero **no
-los vaults**: su copia sigue siendo responsabilidad de tu sincronización.
+`backup.sh` incluye estas tablas (también el índice, el historial de los archivos y el texto externo
+de los conflictos abiertos), pero **no los vaults**: su copia sigue siendo responsabilidad de tu sincronización.
 
 ## Límites conocidos
 
@@ -90,12 +143,18 @@ los vaults**: su copia sigue siendo responsabilidad de tu sincronización.
 - Un archivo escrito hace menos de 5 segundos espera a la siguiente revisión.
 - Entre la última comprobación del hash y la sustitución del archivo queda una ventana muy breve
   en la que otro proceso podría escribir.
-- Solo se admiten archivos UTF-8 de hasta 1 MB.
-- Los archivos cuyo nombre lleva caracteres como `:` o `?` se ignoran.
+- Solo se editan archivos UTF-8 de hasta 1 MB; los demás aparecen marcados y sin contenido.
+- Los archivos cuyo nombre lleva caracteres como `:` o `?`, y todo lo oculto, se ignoran.
+- No se mueve entre vaults desde el explorador, ni se cambia solo mayúsculas/minúsculas de un
+  nombre, ni se suben adjuntos.
+- Con la integración desactivada no se indexa ni se escribe; lo ya indexado sigue visible.
+- El explorador carga el árbol completo: está probado con unas 1.000 notas, no con decenas de
+  miles.
 
 ## Pruebas
 
 ```bash
 npm test                                              # vaults temporales, sin base de datos
+# Con base: incluye un vault ficticio de 1.000 notas (tests/integration/vault-pg.test.ts)
 TEST_DATABASE_URL=postgres://… npm test -- --no-file-parallelism   # con una base desechable
 ```

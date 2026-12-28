@@ -683,6 +683,41 @@ export function buildOpenApi(baseUrl: string) {
           },
         },
       },
+      '/api/v1/vault/files': {
+        get: {
+          tags: ['Notas'],
+          operationId: 'searchVaultFiles',
+          summary: 'Busca en las notas de los vaults que el token puede leer',
+          description: 'Scopes `notes:read:*`. Los archivos externos son privados por defecto.',
+          parameters: ['q', 'vault', 'tag', 'limit', 'offset'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })),
+          responses: { 200: { description: 'Página con total y nextOffset' }, 401: errors[401], 403: errors[403], 422: errors[422] },
+        },
+      },
+      '/api/v1/vault/files/{id}': {
+        get: {
+          tags: ['Notas'],
+          operationId: 'getVaultFile',
+          summary: 'Contenido, hash, etiquetas, enlaces y backlinks de un archivo',
+          parameters: [taskIdParam],
+          responses: { 200: { description: 'Archivo' }, 401: errors[401], 403: errors[403], 404: errors[404] },
+        },
+      },
+      '/api/v1/vault/proposals': {
+        get: {
+          tags: ['Notas'],
+          operationId: 'listVaultProposals',
+          summary: 'Propuestas propias y su estado',
+          responses: { 200: { description: 'Propuestas' }, 401: errors[401], 403: errors[403] },
+        },
+        post: {
+          tags: ['Notas'],
+          operationId: 'proposeVaultChange',
+          summary: 'Propone crear o reemplazar un archivo; lo aprueba una persona',
+          description: 'Crear: `action`, `vault`, `path`, `content`. Modificar: `action`, `fileId`, `baseHash`, `content`.',
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['action', 'content'], properties: { action: { type: 'string', enum: ['create', 'update'] }, content: { type: 'string' }, reason: { type: 'string' }, vault: { type: 'string', enum: ['main', 'discarded'] }, path: { type: 'string' }, fileId: { type: 'string', format: 'uuid' }, baseHash: { type: 'string' } } } } } },
+          responses: { 202: { description: 'Pendiente de aprobación' }, 401: errors[401], 403: errors[403], 409: { $ref: '#/components/responses/Conflict' }, 422: errors[422] },
+        },
+      },
       '/api/v1/notes/search': {
         get: {
           tags: ['Notas'],

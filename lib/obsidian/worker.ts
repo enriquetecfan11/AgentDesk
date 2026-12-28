@@ -2,8 +2,12 @@ import 'server-only';
 
 import path from 'node:path';
 
+import { eq } from 'drizzle-orm';
+
 import { db } from '@/lib/db/client';
-import { obsidianSettings } from '@/lib/db/schema';
+import { obsidianSettings, vaultProposals } from '@/lib/db/schema';
+import { indexVaults } from '@/lib/vault/indexer';
+import { runVaultJob, type VaultJob } from '@/lib/vault/ops';
 
 import { adoptFile, exportNote, linkNote, resolveConflict, scanAll, scanFiles, syncNote, type Deps } from './engine';
 import { claimJob, completeJob, failJob, type Job } from './queue';
@@ -62,8 +66,12 @@ async function heartbeat(deps: Deps): Promise<void> {
 export async function runJob(deps: Deps, job: Job): Promise<void> {
   const payload = job.payload as never;
   switch (job.type) {
+    case 'vault':
+      return runVaultJob(deps, payload);
     case 'scan':
-      return scanAll(deps);
+      await scanAll(deps);
+      await indexVaults(deps.vaults);
+      return;
     case 'sync':
       return syncNote(deps, job.noteId!);
     case 'export':
@@ -90,8 +98,17 @@ export async function tick(deps: Deps, state: { lastScan: number }): Promise<boo
     try {
       await runJob(deps, job);
       await completeJob(job);
+      // These write files without going through the index.
+      if (job.type !== 'vault' && job.type !== 'scan') await indexVaults(deps.vaults);
     } catch (error) {
-      await failJob(job, error);
+      const over = await failJob(job, error);
+      const { proposalId } = job.payload as Partial<VaultJob>;
+      if (over && proposalId) {
+        await db
+          .update(vaultProposals)
+          .set({ status: 'failed', message: (error as Error).message })
+          .where(eq(vaultProposals.id, proposalId));
+      }
     }
     return true;
   }
@@ -99,6 +116,7 @@ export async function tick(deps: Deps, state: { lastScan: number }): Promise<boo
   if (Date.now() - state.lastScan >= settings.scanIntervalSeconds * 1000) {
     state.lastScan = Date.now();
     await scanAll(deps);
+    await indexVaults(deps.vaults);
   }
   return false;
 }

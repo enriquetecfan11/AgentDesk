@@ -9,7 +9,7 @@ import { DomainError } from '@/lib/domain/errors';
 import { SyncError } from './paths';
 import { writeLog } from './store';
 
-export type JobType = 'scan' | 'sync' | 'export' | 'link' | 'adopt' | 'resolve';
+export type JobType = 'scan' | 'sync' | 'export' | 'link' | 'adopt' | 'resolve' | 'vault';
 export type Job = typeof obsidianJobs.$inferSelect;
 
 export const MAX_ATTEMPTS = 5;
@@ -81,14 +81,18 @@ export const backoffSeconds = (attempts: number) => 5 * 2 ** (attempts - 1);
 export const isPermanent = (error: unknown) =>
   (error instanceof SyncError && error.code !== 'unavailable') || error instanceof DomainError;
 
+const withoutContent = sql`${obsidianJobs.payload} - 'content'`;
+
 export async function completeJob(job: Job): Promise<void> {
   await db
     .update(obsidianJobs)
-    .set({ status: 'succeeded', error: null, updatedAt: new Date() })
+    // A file's text is not kept in the queue once the job is over.
+    .set({ status: 'succeeded', error: null, payload: withoutContent, updatedAt: new Date() })
     .where(eq(obsidianJobs.id, job.id));
 }
 
-export async function failJob(job: Job, error: unknown): Promise<void> {
+/** Returns whether the job is over for good. */
+export async function failJob(job: Job, error: unknown): Promise<boolean> {
   const message = error instanceof Error ? error.message : String(error);
   const retry = !isPermanent(error) && job.attempts < MAX_ATTEMPTS;
 
@@ -97,6 +101,7 @@ export async function failJob(job: Job, error: unknown): Promise<void> {
     .set({
       status: retry ? 'queued' : 'failed',
       error: message,
+      ...(retry ? {} : { payload: withoutContent }),
       runAfter: new Date(Date.now() + backoffSeconds(job.attempts) * 1000),
       updatedAt: new Date(),
     })
@@ -105,4 +110,5 @@ export async function failJob(job: Job, error: unknown): Promise<void> {
   if (!retry) {
     await writeLog({ level: 'error', action: job.type, noteId: job.noteId, message });
   }
+  return !retry;
 }

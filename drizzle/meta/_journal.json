@@ -92,6 +92,13 @@
       "when": 1798461030848,
       "tag": "0012_note_favorites",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798472760709,
+      "tag": "0013_vault_index",
+      "breakpoints": true
     }
   ]
 }

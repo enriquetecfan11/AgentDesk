@@ -42,7 +42,7 @@ async function main() {
     // Losing the lock connection ends the process; compose starts it again.
     await connection`select 1`;
     try {
-      if (!(await tick(deps, state))) await sleep(2_000);
+      if (!(await tick(deps, state))) await sleep(1_000);
     } catch (error) {
       console.error('[obsidian]', error);
       await sleep(10_000);

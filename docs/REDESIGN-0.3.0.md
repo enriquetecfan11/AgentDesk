@@ -1,7 +1,8 @@
 # Rediseño 0.3.0 — Navegación y Knowledge Hub
 
-> **Estado: programado, sin verificar.** No se han ejecutado tests, typecheck ni build, no se ha
-> probado en el navegador y no hay capturas en `screenshots/0.3.0/`. No despliegues sin validar.
+> **Estado:** compila, pasa las pruebas y se ha recorrido en el navegador el explorador de vaults.
+> Los vaults, antes «Próximamente», ya funcionan: ver [obsidian.md](obsidian.md). Capturas en
+> [`screenshots/0.3.0/`](../screenshots/0.3.0/).
 
 ## Navegación global
 
@@ -18,7 +19,7 @@ AgentDesk · Inicio · Trabajo · Notas · Agentes · Actividad · buscador · C
 
 | Zona | Contenido |
 |---|---|
-| Explorador | Nueva nota y plantillas, bandeja de revisión, todas, mías, recientes, favoritas, estados, árbol de carpetas, categorías, etiquetas, plantillas, vaults (no operativos) |
+| Explorador | Nueva nota y plantillas, bandeja de revisión, todas, mías, recientes, favoritas, estados, árbol de carpetas, categorías, etiquetas, plantillas, vaults |
 | Listado | Búsqueda en título y contenido, filtros, orden, estado, autoría, sincronización, menú contextual |
 | Editor | Pestañas, ruta, editar / dividida / vista previa, autoguardado, conflictos, concentración |
 | Propiedades | Propiedades, Enlaces, Historial, Revisión, Obsidian |
@@ -42,23 +43,14 @@ AgentDesk · Inicio · Trabajo · Notas · Agentes · Actividad · buscador · C
 
 ## Persistencia y API
 
-- **Migración `0012_note_favorites`.** Tabla nueva `note_favorites (user_id, note_id)`, solo
-  aditiva. Se guarda en el servidor para que las favoritas no dependan del navegador ni del origen
-  (LAN o Tailscale). Marcar una favorita no cambia la revisión de la nota. El SQL y la instantánea
-  de Drizzle se escribieron a mano: compruébalos con `npm run db:generate`, que no debe generar nada.
+- **Migración `0012_note_favorites`.** Tabla `note_favorites (user_id, note_id)`, solo aditiva. Se
+  guarda en el servidor para que las favoritas no dependan del navegador ni del origen. Marcar una
+  favorita no cambia la revisión de la nota.
 - **API de la interfaz** (sesión): `GET /api/notes` admite `sort`, `favorite=1` y `recent=1`;
-  `GET /api/notes/overview` añade `favorites`, `mine`, `recent` y `sync`; nuevo
-  `PUT|DELETE /api/notes/{id}/favorite`. Son adiciones compatibles.
-- `/api/v1`, MCP, permisos, aprobaciones y el worker de Obsidian no cambian.
+  `GET /api/notes/overview` añade `favorites`, `mine`, `recent` y `sync`; `PUT|DELETE
+  /api/notes/{id}/favorite`. Son adiciones compatibles.
 
-## Pendiente de validar
+## Sin validar
 
-1. `npm ci && npm run typecheck && npm test && npm run build`.
-2. Migración sobre una copia de la base de datos, y las pruebas con `TEST_DATABASE_URL`.
-3. Todas las rutas con la barra nueva, en escritorio, tablet y móvil, en tema claro y oscuro.
-4. Los siete estados de una nota, permisos, revisión, historial y sincronización.
-5. Pestañas, borradores y conflictos: escribir y cambiar de pestaña, borrar con texto sin guardar,
-   editar la misma nota desde dos sitios.
-6. Capturas en `screenshots/0.3.0/`.
-
-No se incluyen búsqueda semántica, grafos ni indexación de vaults.
+Del rediseño, no se han repasado a mano todas las rutas en escritorio, tablet y móvil, ni los
+atajos, pestañas y borradores de las notas de AgentDesk.

@@ -160,3 +160,22 @@ La nota sincronizada se ve en [nota aprobada](05-notas/11-nota-aprobada.png), la
 | [10-movil-ajustes.png](10-movil/10-movil-ajustes.png) | Móvil ajustes |
 | [11-movil-nota-detalles.png](10-movil/11-movil-nota-detalles.png) | Móvil nota detalles |
 | [12-movil-menu-lateral.png](10-movil/12-movil-menu-lateral.png) | Móvil menú lateral |
+
+## 0.3.0: explorador de vaults
+
+Datos ficticios, imagen de producción y worker en Docker. Escritorio 1440×900, móvil 390×844.
+
+| Archivo | Qué muestra |
+|---|---|
+| [01-vault-explorador-y-nota.png](0.3.0/01-vault-explorador-y-nota.png) | Árbol de los vaults, nota con adjunto, propiedades y backlinks |
+| [02-vault-edicion.png](0.3.0/02-vault-edicion.png) | Edición del archivo completo |
+| [03-vault-conflicto.png](0.3.0/03-vault-conflicto.png) | Conflicto: el archivo cambió fuera mientras se editaba |
+| [04-vault-nueva-nota.png](0.3.0/04-vault-nueva-nota.png) | Nueva nota |
+| [05-vault-confirmar-eliminacion.png](0.3.0/05-vault-confirmar-eliminacion.png) | Confirmación antes de mover a la papelera |
+| [06-vault-busqueda.png](0.3.0/06-vault-busqueda.png) | Búsqueda |
+| [07-vault-propuestas.png](0.3.0/07-vault-propuestas.png) | Propuestas de agentes pendientes |
+| [08-vault-propiedades-acceso-historial.png](0.3.0/08-vault-propiedades-acceso-historial.png) | Acceso de agentes e historial |
+| [09-vault-tema-claro.png](0.3.0/09-vault-tema-claro.png) | Tema claro |
+| [10-movil-vault-explorador.png](0.3.0/10-movil-vault-explorador.png) | Móvil: explorador |
+| [11-movil-vault-nota.png](0.3.0/11-movil-vault-nota.png) | Móvil: nota |
+| [12-notas-redisenadas.png](0.3.0/12-notas-redisenadas.png) | Notas rediseñadas, con acceso a los vaults |

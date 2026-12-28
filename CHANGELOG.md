@@ -1,13 +1,28 @@
 # Changelog
 
-## 0.3.0 — sin publicar (sin verificar)
+## 0.3.0 — sin publicar
 
-Ver [docs/REDESIGN-0.3.0.md](docs/REDESIGN-0.3.0.md). Aplica la migración `0012_note_favorites`.
+Aplica las migraciones `0012_note_favorites` y `0013_vault_index` (solo añaden tablas).
+
+### Añadido
+
+- **Explorador de vaults** en Notas: los dos vaults como árbol de carpetas, con frontmatter,
+  etiquetas, wikilinks, backlinks, adjuntos, búsqueda e historial de versiones.
+- Crear, editar, renombrar, mover y eliminar notas y carpetas. Escritura condicionada al contenido
+  visto, resolución manual de conflictos y eliminación confirmada hacia `trash/`.
+- Indexado incremental en PostgreSQL con el worker existente, sin modificar los archivos.
+- REST y MCP para agentes: leer lo compartido y **proponer** cambios que aprueba una persona.
+
+### Cambiado
 
 - Navegación global en una barra superior compacta, en lugar de la barra lateral.
 - Notas rediseñada: explorador, listado, editor con pestañas y vista dividida, y panel de
-  propiedades por pestañas.
-- Favoritas por usuario y orden por título, creación o modificación.
+  propiedades por pestañas. Favoritas por usuario y orden por título, creación o modificación.
+- Un archivo dentro de `trash/` deja de representar a su nota sincronizada.
+
+### Corregido
+
+- El build de producción de la versión rediseñada fallaba en la comprobación de tipos.
 
 ## 0.2.0 — 2026-12-28
 

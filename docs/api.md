@@ -494,6 +494,32 @@ run y delegación son siempre UUID: un id mal formado devuelve `404`, no un erro
 
 ---
 
+## Vaults
+
+Los archivos de los vaults indexados. Son privados hasta que una persona los comparte.
+
+| Método y ruta | Scopes | Qué hace |
+|---|---|---|
+| `GET /api/v1/vault/files?q=&vault=&tag=&limit=&offset=` | `notes:read:*` | Busca entre los archivos legibles |
+| `GET /api/v1/vault/files/{id}` | `notes:read:*` | Contenido, `hash`, frontmatter, etiquetas, enlaces y backlinks |
+| `POST /api/v1/vault/proposals` | `notes:create` o `notes:update:*` | Propone crear o reemplazar (`202`, no escribe) |
+| `GET /api/v1/vault/proposals` | lectura o escritura de notas | Tus propuestas y su estado |
+
+```bash
+# Crear: vault y path. Modificar: fileId y el baseHash que leíste.
+curl -X POST "$BASE/api/v1/vault/proposals" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"create","vault":"main","path":"informes/resumen.md","content":"# Resumen\n"}'
+```
+
+Una propuesta pasa a `applied`, `rejected` o `failed` (por ejemplo, si el archivo cambió antes de
+aprobarla: vuelve a leerlo). Lo creado con una propuesta aprobada cuenta como propio para
+`notes:read:own`. Las mismas operaciones por MCP: `search_vault_files`, `get_vault_file`,
+`propose_vault_change` y `list_vault_proposals`.
+
+Las personas usan `/api/vault/*` (sesión): árbol, búsqueda, historial, acceso, adjuntos,
+operaciones en cola y decisión de propuestas. Están en `/api/openapi.json`.
+
 ## Obsidian (solo personas)
 
 Con sesión de usuario; ningún token de agente llega a estas rutas. Ver [obsidian.md](obsidian.md).

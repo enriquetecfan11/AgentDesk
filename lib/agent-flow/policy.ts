@@ -96,6 +96,7 @@ export const RESERVED_OPERATIONS: readonly string[] = [
   'submit_note',
   'approve_note',
   'export_notes',
+  'propose_vault_change',
   'update_delegation',
   'consume_approval',
 ];

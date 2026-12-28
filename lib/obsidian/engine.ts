@@ -157,7 +157,9 @@ export async function scanFiles({ store, vaults }: Deps): Promise<Scan> {
   return { files, available };
 }
 
-const filesOf = (scan: Scan, noteId: string) => scan.files.filter((file) => file.noteId === noteId);
+/** A file in a vault's `trash/` is deleted: it no longer speaks for its note. */
+const filesOf = (scan: Scan, noteId: string) =>
+  scan.files.filter((file) => file.noteId === noteId && !file.path.startsWith('trash/'));
 
 async function mark(
   { store }: Deps,

@@ -231,28 +231,17 @@ export function NoteExplorer({
           </ul>
         </Section>
 
-        {/* Room for browsing the vaults; nothing here works yet, and it says so. */}
-        <Section id="explorer-vaults" title="Vaults" defaultOpen={false}>
+        <Section id="explorer-vaults" title="Vaults">
           <ul className="space-y-px">
             {['Vault principal', 'Vault descartes'].map((name) => (
-              <li
-                key={name}
-                aria-disabled="true"
-                className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground opacity-60"
-              >
-                <Vault className="size-3.5" aria-hidden />
-                <span className="flex-1">{name}</span>
-                <span className="text-[10px]">Próximamente</span>
+              <li key={name}>
+                <Link href="/notes/vault" className={ROW}>
+                  <Vault className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="truncate">{name}</span>
+                </Link>
               </li>
             ))}
           </ul>
-          <Hint>
-            Explorar los vaults aún no está disponible. La sincronización se configura en{' '}
-            <Link href="/settings" className="underline">
-              Ajustes
-            </Link>
-            .
-          </Hint>
         </Section>
       </nav>
 

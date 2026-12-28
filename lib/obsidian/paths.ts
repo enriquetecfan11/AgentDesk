@@ -42,6 +42,13 @@ export function checkDirectory(directory: string): string {
   return clean;
 }
 
+/** A file or folder of any type, never the vault's root. */
+export function checkEntryPath(path: string): string {
+  const clean = checkDirectory(path);
+  if (!clean) throw new SyncError('Falta la ruta', 'path');
+  return clean;
+}
+
 export function checkFilePath(path: string): string {
   const clean = checkDirectory(path);
   if (!/[^/]\.md$/i.test(clean)) throw new SyncError('La ruta debe ser un archivo .md', 'path');

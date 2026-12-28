@@ -810,6 +810,125 @@ export const webhooks = pgTable('webhooks', {
 });
 
 // ---------------------------------------------------------------------------
+// Vault index. The files are the source of truth: these rows are what the
+// worker last saw, plus what cannot live in a file (access, history).
+// ---------------------------------------------------------------------------
+
+export const vaultFiles = pgTable(
+  'vault_files',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    vault: text('vault').$type<'main' | 'discarded'>().notNull(),
+    path: text('path').notNull(),
+    kind: text('kind').$type<'note' | 'attachment' | 'folder'>().notNull(),
+    size: integer('size').notNull().default(0),
+    mtimeMs: doublePrecision('mtime_ms').notNull().default(0),
+    ctimeMs: doublePrecision('ctime_ms').notNull().default(0),
+    hash: text('hash').notNull().default(''),
+    title: text('title').notNull(),
+    // Empty for folders, attachments and notes that cannot be read.
+    content: text('content').notNull().default(''),
+    tags: text('tags').array().notNull().default([]),
+    // Normalised targets of its links and embeds, for backlinks.
+    linkTargets: text('link_targets').array().notNull().default([]),
+    // Why a note could not be read (too large, not UTF-8).
+    problem: text('problem'),
+    // External files are private until a person says otherwise.
+    visibility: noteVisibilityEnum('visibility').notNull().default('private'),
+    // Set when an approved proposal of this agent created the file.
+    authorAgentId: uuid('author_agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    // Gone from disk. Kept so that its history is not lost.
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [
+    uniqueIndex('vault_files_path_unique')
+      .on(t.vault, t.path)
+      .where(sql`${t.deletedAt} is null`),
+    index('vault_files_hash_idx').on(t.hash),
+    index('vault_files_tags_idx').using('gin', t.tags),
+    index('vault_files_links_idx').using('gin', t.linkTargets),
+    index('vault_files_search_idx').using('gin', sql`note_search_vector(${t.title}, ${t.content})`),
+  ],
+);
+
+/** Every content AgentDesk has seen for a note, newest last. */
+export const vaultVersions = pgTable(
+  'vault_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    fileId: uuid('file_id')
+      .notNull()
+      .references(() => vaultFiles.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    path: text('path').notNull(),
+    content: text('content').notNull(),
+    hash: text('hash').notNull(),
+    // 'external', or the name of who wrote it through AgentDesk.
+    author: text('author').notNull(),
+    createdAt,
+  },
+  (t) => [uniqueIndex('vault_versions_number_unique').on(t.fileId, t.number)],
+);
+
+/** Which agents a `shared` file lists. Same meaning as `note_shares`. */
+export const vaultShares = pgTable(
+  'vault_shares',
+  {
+    fileId: uuid('file_id')
+      .notNull()
+      .references(() => vaultFiles.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    canWrite: boolean('can_write').notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.fileId, t.agentId] })],
+);
+
+/** Attachment bytes, copied only when a person asks to see one. */
+export const vaultBlobs = pgTable('vault_blobs', {
+  fileId: uuid('file_id')
+    .primaryKey()
+    .references(() => vaultFiles.id, { onDelete: 'cascade' }),
+  // Size and mtime of the file the bytes came from.
+  stamp: text('stamp').notNull(),
+  dataBase64: text('data_base64').notNull(),
+});
+
+/** A write an agent wants. Nothing reaches a file until a person approves. */
+export const vaultProposals = pgTable(
+  'vault_proposals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    action: text('action').$type<'create' | 'update'>().notNull(),
+    vault: text('vault').$type<'main' | 'discarded'>().notNull(),
+    path: text('path').notNull(),
+    fileId: uuid('file_id').references(() => vaultFiles.id, { onDelete: 'set null' }),
+    content: text('content').notNull(),
+    // The file the agent read; '' for a new one.
+    baseHash: text('base_hash').notNull().default(''),
+    reason: text('reason'),
+    status: text('status')
+      .$type<'pending' | 'approved' | 'rejected' | 'applied' | 'failed'>()
+      .notNull()
+      .default('pending'),
+    message: text('message'),
+    decidedBy: text('decided_by'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt,
+  },
+  (t) => [
+    index('vault_proposals_status_idx').on(t.status, t.createdAt),
+    index('vault_proposals_agent_idx').on(t.agentId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // Inferred types
 // ---------------------------------------------------------------------------
 

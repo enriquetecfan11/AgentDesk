@@ -215,6 +215,17 @@ No hay herramientas para aprobar, exportar, borrar ni cambiar permisos o visibil
 
 Las herramientas de notas **no pasan por el flujo de aprobaciones**.
 
+#### Vaults
+
+| Herramienta | Qué hace |
+|---|---|
+| `search_vault_files` | Busca en los archivos que puedes leer |
+| `get_vault_file` | Lee un archivo con su `hash`, etiquetas y enlaces |
+| `propose_vault_change` | Propone crear o reemplazar un archivo; lo aprueba una persona |
+| `list_vault_proposals` | Estado de tus propuestas |
+
+Permisos y flujo en [api.md](api.md#vaults).
+
 #### Errores
 
 Un fallo nunca rompe el protocolo MCP: viaja como un resultado con `isError` cuyo texto es JSON,

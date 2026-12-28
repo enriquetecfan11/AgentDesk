@@ -1,5 +1,12 @@
 # Despliegue de AgentDesk 0.2.0 en producción
 
+> **De 0.2.0 a 0.3.0:** no hay cambios incompatibles. Haz copia (`./scripts/backup.sh`), etiqueta la
+> imagen actual y ejecuta `docker compose up -d --build`; las migraciones `0012` y `0013` solo añaden
+> tablas. El explorador de vaults necesita el worker (secciones 6 y 7) y la integración activada en
+> Ajustes; al activarla indexa los dos vaults **sin modificar ningún archivo**. Antes, confirma que
+> el vault principal está al día en Git y revisa los permisos de escritura
+> ([docs/obsidian.md](docs/obsidian.md#permisos)). El resto de esta guía es el paso de 0.1.0 a 0.2.0.
+
 Para el agente encargado de la **ZimaBoard con OpenMediaVault**. Actualiza una instalación 0.1.0
 que ya tiene datos. Hazlo en orden; si una comprobación no da lo esperado, **para** y avisa.
 

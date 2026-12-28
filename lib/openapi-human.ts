@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import * as o from '@/lib/obsidian/schemas';
+import * as vs from '@/lib/vault/schemas';
 import * as v from '@/lib/validation';
 
 type Json = Record<string, unknown>;
@@ -114,6 +115,16 @@ export function humanPaths(): Record<string, Record<string, Json>> {
   add('/api/notes/{id}/obsidian', 'get', 'Estado de sincronización de una nota');
   add('/api/notes/{id}/obsidian', 'post', 'Exportar, vincular, sincronizar o resolver', { body: o.noteSyncSchema, status: 202 });
   add('/api/notes/{id}/obsidian', 'delete', 'Desvincular sin tocar el archivo');
+  add('/api/vault/tree', 'get', 'Explorador de los vaults, eliminados y propuestas pendientes');
+  add('/api/vault/files', 'get', 'Buscar en las notas de los vaults', { parameters: query('q', 'vault', 'tag', 'limit', 'offset') });
+  add('/api/vault/files/{id}', 'get', 'Archivo de un vault con enlaces, backlinks y acceso');
+  add('/api/vault/files/{id}/versions', 'get', 'Historial de un archivo, aunque esté eliminado');
+  add('/api/vault/files/{id}/access', 'put', 'Visibilidad de un archivo para los agentes', { body: vs.vaultAccessSchema });
+  add('/api/vault/files/{id}/raw', 'get', 'Bytes de un adjunto', { media: 'application/octet-stream', schema: { type: 'string', format: 'binary' } });
+  add('/api/vault/operations', 'post', 'Crear, escribir, mover o eliminar en un vault', { body: vs.vaultOperationSchema, status: 202 });
+  add('/api/vault/operations/{id}', 'get', 'Estado de una operación');
+  add('/api/vault/proposals', 'get', 'Propuestas de agentes');
+  add('/api/vault/proposals/{id}', 'patch', 'Aprobar o rechazar una propuesta', { body: vs.vaultDecisionSchema });
   add('/api/webhooks', 'get', 'Lista de webhooks');
   add('/api/webhooks', 'post', 'Crear webhook', { body: v.webhookCreateSchema, status: 201 });
   add('/api/webhooks/{id}', 'get', 'Detalle de webhook');
