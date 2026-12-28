@@ -1,0 +1,51 @@
+# Changelog
+
+## 0.2.0 — 2026-12-28
+
+Actualizar desde 0.1.0: **lee antes [docs/actualizacion.md](docs/actualizacion.md)**.
+
+### Cambios incompatibles
+
+- Solo Mara, Arvis, Atlas, Pixel y Max tienen acceso directo por MCP/API. Los tokens de cualquier
+  otro agente dejan de funcionar tras actualizar, hasta que una persona le active el acceso.
+- Los scopes `notes:read` y `notes:write` se sustituyen por permisos granulares. Los tokens
+  existentes se ajustan sin ampliar su alcance y no incluyen `notes:submit` ni `notes:history`.
+- Los agentes no pueden aprobar, exportar, eliminar notas ni cambiar permisos o visibilidad.
+- Las notas existentes quedan como borradores privados, sin aprobar.
+- Reemplazar una nota exige `expectedRevision`.
+- Cambian las respuestas de varias herramientas MCP (ver
+  [docs/integraciones.md](docs/integraciones.md#cambios-incompatibles)).
+
+### Añadido
+
+- Grupos de agentes y registro inicial de diez agentes.
+- Permisos por agente y visibilidad por nota (privada, compartida, workspace).
+- Ciclo editorial con revisión humana, comentarios, historial de versiones y control de
+  concurrencia; autoría declarada separada de la autenticada.
+- MCP y REST adaptados: envío a revisión, comentarios, historial, errores estructurados y
+  búsqueda de texto completo en PostgreSQL.
+- Carpetas jerárquicas, categorías, etiquetas con alias y plantillas.
+- Integración bidireccional con Obsidian mediante un worker aparte, desactivada por defecto.
+- Guía de despliegue ([DESPLIEGUE.md](DESPLIEGUE.md)) y capturas de la interfaz
+  ([screenshots/](screenshots/README.md)).
+
+### Corregido (auditoría final)
+
+- `append_note` simultáneos sobre una nota nueva ya no fallan ni pierden texto.
+- Un nombre o identificador repetido (grupos, proyectos) responde 409 y no 500.
+- En móvil, el enlace a una nota la abre (antes mostraba la lista) y el título de las
+  aprobaciones vuelve a leerse.
+- La ficha de agente ya no dice que enviar a revisión y ver el historial no tienen operaciones.
+- Obsidian: se detecta un cambio del mismo tamaño hecho justo después de una revisión, y
+  «Sincronizar» reintenta si el archivo aún se está escribiendo.
+- `restore.sh` detiene el worker de Obsidian mientras restaura.
+
+### Seguridad
+
+- Next.js 16.4.6 y actualización de `semver`. Quedan avisos moderados en `drizzle-kit`, una
+  herramienta de desarrollo que no forma parte de la imagen.
+
+## 0.1.0
+
+Primera versión: proyectos, tareas, notas en Markdown, agentes con API REST y MCP,
+aprobaciones, webhooks y copias de seguridad.

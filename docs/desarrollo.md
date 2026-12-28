@@ -8,9 +8,7 @@ npm run typecheck     # tsc --noEmit, en modo estricto
 ./scripts/smoke.sh    # Prueba de humo de la API contra una instalación en marcha
 ```
 
-Ahora mismo: **191 pruebas unitarias en 12 ficheros** y **134 comprobaciones** en la prueba de humo,
-todas en verde. Se ejecutan sin red y sin Postgres las primeras, y contra la instalación real las
-segundas.
+En 0.2.0: **391 pruebas** (con PostgreSQL) y **200 comprobaciones** de humo.
 
 Las pruebas unitarias no tocan la base de datos: cubren lo que se puede equivocar sin
 infraestructura (parseo de fechas locales, filtros de la API, esquemas de validación, la captura
@@ -29,7 +27,7 @@ punta contra la instalación en marcha.
 aplica las migraciones y deja datos.
 
 ```bash
-TEST_DATABASE_URL=postgres://usuario:clave@host:5432/agentdesk_test npm test
+TEST_DATABASE_URL=postgres://usuario:clave@host:5432/agentdesk_test npm test -- --no-file-parallelism
 ```
 
 ---

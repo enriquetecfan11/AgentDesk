@@ -33,8 +33,13 @@ agentes ────┘      :3000               └── uploads (artefactos)
 
 ## Estado del proyecto
 
-Las ocho fases están terminadas, verificadas y desplegadas en local: **191 pruebas unitarias,
-134 comprobaciones de humo** y el healthcheck en verde.
+Versión **0.2.0** ([cambios](CHANGELOG.md)). Verificada en local con Docker: **391 pruebas** y
+**200 comprobaciones de humo**. Pendiente de validar en la máquina de producción.
+
+Si vienes de 0.1.0, lee **[docs/actualizacion.md](docs/actualizacion.md)**: hay cambios
+incompatibles para los agentes.
+
+Base (0.1.0):
 
 | Fase | Contenido | Estado |
 |---|---|---|
@@ -47,6 +52,9 @@ Las ocho fases están terminadas, verificadas y desplegadas en local: **191 prue
 | 7 | Backup/restore y guía de migración Mac mini → Proxmox | ✅ |
 | 8 | Tests, accesibilidad, rendimiento, README final | ✅ |
 | 9 | Flujo con humano en medio: MCP en `/api/mcp`, lease de tareas, aprobaciones, autonomía y runner para cron | ✅ |
+
+0.2.0: grupos de agentes, permisos y visibilidad de notas, ciclo editorial con versiones, MCP y
+REST adaptados, carpetas/categorías/etiquetas/plantillas e integración con Obsidian.
 
 ---
 
@@ -125,13 +133,13 @@ móvil.
 | **Hoy / Próximas** | Lo vencido y lo de hoy; calendario de mes con el día seleccionado |
 | **Tareas** | Lista y tablero Kanban, subtareas, repeticiones, filtros y vistas guardadas |
 | **Proyectos** | Estados, color, fecha objetivo y progreso por tareas |
-| **Notas** | Markdown con `[[wikilinks]]` y backlinks resueltos en el servidor; autoría humana o de agente, escritura por título y append atómico para diarios; import/export compatible con un vault de Obsidian |
+| **Notas** | Markdown con `[[wikilinks]]` y backlinks resueltos en el servidor; revisión humana y versiones, permisos y visibilidad por agente, carpetas, categorías, etiquetas y plantillas, búsqueda de texto completo, import/export y sincronización opcional con Obsidian |
 | **Agentes** | Ficha propia, token con scopes, cola de trabajo, historial de runs y aprobación o rechazo de delegaciones |
 | **Runs** | Detalle en vivo con logs en streaming y artefactos (texto, URL o fichero) |
 | **Aprobaciones** | Lo que un agente quiere hacer y no puede hacer solo, con sus argumentos exactos: apruebas, editas los argumentos o rechazas con un motivo que el agente recibe |
 | **Actividad** | Una sola cronología con lo que haces tú y lo que hacen los agentes |
 
-**La API** son dos superficies distintas: 44 endpoints para el humano (cookie de sesión) y 15 para
+**La API** son dos superficies distintas: 81 operaciones para el humano (cookie de sesión) y 37 para
 los agentes bajo `/api/v1` (`Authorization: Bearer agt_…`, un token por agente con scopes). Zod
 valida todo lo que entra, los tokens se guardan solo como hash y cada acción de un agente queda en
 la cronología.
@@ -164,7 +172,7 @@ curl -c jar -X POST "$APP_BASE_URL/api/auth/login" \
 
 curl -b jar -X POST "$APP_BASE_URL/api/agents" \
   -H 'Content-Type: application/json' \
-  -d '{"name":"Investigador","capabilities":["buscar en la web","resumir"]}'
+  -d '{"name":"Investigador","directAccess":true,"capabilities":["buscar en la web","resumir"]}'
 
 # 2. Emite un token. El campo "secret" no se vuelve a mostrar.
 curl -b jar -X POST "$APP_BASE_URL/api/agents/<id>/tokens" \
@@ -181,7 +189,7 @@ curl -H "Authorization: Bearer $TOKEN" "$APP_BASE_URL/api/v1/queue"
 curl -H "Authorization: Bearer $TOKEN" "$APP_BASE_URL/api/v1/events"   # SSE
 ```
 
-Detalle completo en **[docs/api.md](docs/api.md)**: los 15 endpoints de la API v1, los scopes, el
+Detalle completo en **[docs/api.md](docs/api.md)**: los endpoints de la API v1, los scopes, el
 ciclo de una delegación paso a paso, los runs con logs y artefactos, y SSE para ambos lados.
 
 ---
@@ -194,9 +202,13 @@ El README es la puerta de entrada; el detalle está repartido en `docs/`:
 |---|---|
 | **[docs/instalacion.md](docs/instalacion.md)** | Requisitos, instalación, variables de entorno, primer usuario, sesión, contraseña olvidada y cómo verificar |
 | **[docs/uso.md](docs/uso.md)** | Captura rápida, atajos de teclado y notas: wikilinks, backlinks e import/export de un vault |
-| **[docs/api.md](docs/api.md)** | Los 42 endpoints humanos y la API v1 completa para agentes, con ejemplos `curl` |
+| **[docs/api.md](docs/api.md)** | Los endpoints humanos y la API v1 completa para agentes, con ejemplos `curl` |
 | **[docs/integraciones.md](docs/integraciones.md)** | Webhooks firmados, especificación OpenAPI y servidor MCP |
 | **[docs/operacion.md](docs/operacion.md)** | Copias de seguridad, restauración, datos de ejemplo, migraciones y la guía de migración a Proxmox |
+| **[DESPLIEGUE.md](DESPLIEGUE.md)** | Guía paso a paso para actualizar la ZimaBoard con OpenMediaVault |
+| **[screenshots/](screenshots/README.md)** | Capturas de la interfaz 0.2.0 |
+| **[docs/actualizacion.md](docs/actualizacion.md)** | De 0.1.0 a 0.2.0: cambios incompatibles, procedimiento y vuelta atrás |
+| **[docs/obsidian.md](docs/obsidian.md)** | Sincronización con Obsidian: configuración, permisos, despliegue y recuperación |
 | **[docs/arquitectura.md](docs/arquitectura.md)** | Diagrama, decisiones de diseño, accesibilidad, rendimiento y estructura del repositorio |
 | **[docs/desarrollo.md](docs/desarrollo.md)** | Pruebas, desarrollo con recarga en caliente y trabajo con el esquema |
 
@@ -208,11 +220,11 @@ El README es la puerta de entrada; el detalle está repartido en `docs/`:
 |---|---|
 | **App** | Next.js 16 (App Router, Turbopack) + React 19 + TypeScript estricto |
 | **Interfaz** | Tailwind CSS 3.4 y 15 primitivas propias estilo shadcn/ui —densa, sin gradientes decorativos |
-| **Datos** | Postgres 16 + Drizzle ORM con migraciones SQL versionadas (18 tablas) |
+| **Datos** | Postgres 16 + Drizzle ORM con migraciones SQL versionadas (36 tablas) |
 | **Auth** | Propia: email y contraseña con Argon2id, cookie `httpOnly` y sesiones de 30 días |
 | **Tiempo real** | SSE en proceso para tareas, runs y cronología |
 | **Validación** | Zod en todos los endpoints |
-| **Pruebas** | Vitest (191) y una prueba de humo de 134 comprobaciones contra la instalación real |
+| **Pruebas** | Vitest (391) y una prueba de humo de 200 comprobaciones contra la instalación real |
 
 El mismo `docker-compose.yml` y el mismo Dockerfile sirven en un Mac mini (arm64) y en una VM de
 Proxmox (amd64): las imágenes se construyen en local, así que no hay registry ni compilación
@@ -227,7 +239,7 @@ cruzada. La única variable que cambia al migrar es `APP_BASE_URL`.
 | `docker compose up -d --build` | Levanta todo; las migraciones se aplican solas |
 | `./scripts/doctor.sh` | Diagnóstico previo: Docker, red, RAM, disco, `.env`, puerto |
 | `./scripts/verify.sh` | Comprueba que la instalación responde |
-| `./scripts/smoke.sh` | Prueba de humo: 134 comprobaciones de la API de punta a punta |
+| `./scripts/smoke.sh` | Prueba de humo: 200 comprobaciones de la API de punta a punta |
 | `./scripts/seed.sh` | Datos de ejemplo, por la API pública |
 | `./scripts/backup.sh` | Postgres + artefactos → `backups/agentdesk-….tar.gz` |
 | `./scripts/restore.sh <fichero>` | Restaura una copia (destructivo, con copia previa de seguridad) |

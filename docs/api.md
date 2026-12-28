@@ -103,7 +103,7 @@ REST v1 y MCP aplican la misma política (`lib/domain/authorization.ts`):
 - No cambia `autonomy` ni asigna trabajo a otro agente (`403`).
 - Una operación retenida responde `202 {status:"pending_approval", approvalId}`. Al aprobarla,
   repite **la misma petición** (o la editada): se ejecuta una sola vez.
-- Borrar una tarea siempre pide aprobación. Solo puede borrar notas que él escribió.
+- Borrar una tarea siempre pide aprobación. No puede borrar, aprobar ni exportar notas.
 - Delegar siempre pide aprobación; `taskId` es obligatorio.
 - Una delegación sin aprobar solo se puede rechazar o cancelar. Transiciones:
   `pending → accepted → in_progress → completed`, con `failed → in_progress` para reintentar.
@@ -491,3 +491,19 @@ Las notas llevan autoría (`authorType`, `authorId`, `authorName`). `GET /api/v1
 
 Los filtros de `/api/v1/tasks` son los mismos que los de `/api/tasks`. Los `id` de agente, tarea,
 run y delegación son siempre UUID: un id mal formado devuelve `404`, no un error de base de datos.
+
+---
+
+## Obsidian (solo personas)
+
+Con sesión de usuario; ningún token de agente llega a estas rutas. Ver [obsidian.md](obsidian.md).
+
+| Método y ruta | Qué hace |
+|---|---|
+| `GET`/`PATCH /api/obsidian` | Estado, historial y configuración |
+| `POST /api/obsidian/rules`, `PATCH`/`DELETE /api/obsidian/rules/{id}` | Reglas de destino |
+| `POST /api/obsidian/jobs` | `{type:"scan"}` o `{type:"adopt",vault,path}` |
+| `GET /api/obsidian/files` | Archivos sin vincular |
+| `GET`/`POST`/`DELETE /api/notes/{id}/obsidian` | Estado; exportar, vincular, sincronizar o resolver; desvincular |
+
+`POST` responde `202 {jobId}`: el trabajo lo hace el worker.
