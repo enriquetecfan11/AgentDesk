@@ -8,13 +8,13 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Authenticated shell. Every route under (app) is behind this layout, which is
- * the single place where a session is demanded. The structure itself — sidebar,
- * header and the responsive behaviour shared by all of them — lives in
+ * the single place where a session is demanded. The structure itself — top
+ * navigation and the responsive behaviour shared by all of them — lives in
  * `AppShell`; this layout only resolves the session and the badge count.
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  // The sidebar is a Client Component, so the badge count is read here and
+  // The navigation is a Client Component, so the badge count is read here and
   // passed down. Every page under (app) is already `force-dynamic`, so this
   // adds one count query per navigation, not a cache to invalidate.
   const pendingApprovals = await countPendingApprovals();

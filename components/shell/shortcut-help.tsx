@@ -16,6 +16,18 @@ const GLOBAL_SHORTCUTS = [
   { keys: 'Enter', label: 'Guardar en la captura rápida (Shift+Enter: salto de línea)' },
 ];
 
+const NOTE_SHORTCUTS = [
+  { keys: 'Ctrl/⌘ O', label: 'Abrir una nota por título' },
+  { keys: 'Ctrl/⌘ S', label: 'Guardar ahora' },
+  { keys: 'Ctrl/⌘ E', label: 'Alternar edición y vista previa' },
+  { keys: 'Ctrl/⌘ ⇧ E', label: 'Vista dividida' },
+  { keys: 'Ctrl/⌘ .', label: 'Modo concentración' },
+  { keys: 'Ctrl Alt N', label: 'Nueva nota' },
+  { keys: 'Ctrl Alt W', label: 'Cerrar la pestaña' },
+  { keys: 'Ctrl Alt ← →', label: 'Pestaña anterior o siguiente' },
+  { keys: 'Ctrl Alt B / I', label: 'Explorador / propiedades' },
+];
+
 /**
  * Reference card for the keyboard layer. Kept in sync with `AppCommands` by
  * hand: there are few enough shortcuts that a shared table would be more
@@ -64,6 +76,20 @@ export function ShortcutHelp({
             </h3>
             <ul className="space-y-1.5">
               {GLOBAL_SHORTCUTS.map((item) => (
+                <li key={item.keys} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  <Key>{item.keys}</Key>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section>
+            <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              En Notas
+            </h3>
+            <ul className="space-y-1.5">
+              {NOTE_SHORTCUTS.map((item) => (
                 <li key={item.keys} className="flex items-center justify-between gap-3 text-sm">
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   <Key>{item.keys}</Key>

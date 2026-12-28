@@ -1,7 +1,7 @@
 /**
  * Small cross-component signals used by the application shell.
  *
- * The topbar and the sidebar need to open the command palette, which lives in
+ * The top navigation needs to open the command palette, which lives in
  * the layout. Rather than lift state into a context provider for two buttons,
  * they dispatch a window event.
  */

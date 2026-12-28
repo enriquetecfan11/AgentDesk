@@ -17,6 +17,7 @@ import {
   Plus,
   Settings,
   ShieldCheck,
+  SquareKanban,
   Sun,
   type LucideIcon,
 } from 'lucide-react';
@@ -46,6 +47,7 @@ export const NAVIGATION: { href: string; label: string; icon: LucideIcon; keys?:
   { href: '/today', label: 'Hoy', icon: CalendarCheck, keys: 'G H' },
   { href: '/upcoming', label: 'Próximas', icon: CalendarDays, keys: 'G U' },
   { href: '/tasks', label: 'Tareas', icon: ListChecks, keys: 'G T' },
+  { href: '/board', label: 'Tablero', icon: SquareKanban },
   { href: '/projects', label: 'Proyectos', icon: FolderKanban, keys: 'G P' },
   { href: '/notes', label: 'Notas', icon: NotebookPen, keys: 'G N' },
   { href: '/approvals', label: 'Aprobaciones', icon: ShieldCheck, keys: 'G V' },
