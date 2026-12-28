@@ -125,13 +125,10 @@ export class NoteConflictError extends DomainError {
 
 type TitleEntry = { id: string; title: string };
 
+/** Drizzle wraps the driver's error: the code is on the cause. */
 function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: string }).code === '23505'
-  );
+  const failure = error as { code?: string; cause?: { code?: string } } | null;
+  return (failure?.code ?? failure?.cause?.code) === '23505';
 }
 
 /**
@@ -973,6 +970,90 @@ export async function deleteNote(
 
   emitEvent('note.changed', { id, action: 'deleted', title: row.title });
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Outside changes (Obsidian)
+// ---------------------------------------------------------------------------
+
+export const OBSIDIAN_AUTHOR: NoteAuthor = { type: 'system', id: null, name: 'Obsidian' };
+
+/**
+ * Text written outside AgentDesk, as a new version waiting for review. Never
+ * approved on arrival, whatever the note was.
+ */
+export async function importExternalVersion(
+  id: string,
+  expectedRevision: number,
+  contentMd: string,
+): Promise<Note> {
+  if (contentMd.length > NOTE_CONTENT_MAX) throw new NoteTooLargeError();
+
+  const row = await db.transaction(async (tx) => {
+    const [current] = await tx.select().from(notes).where(eq(notes.id, id)).for('update');
+    if (!current) throw new NoteNotFoundError(id);
+    assertRevision(current.revision, expectedRevision);
+
+    const [next] = await tx
+      .update(notes)
+      .set({
+        contentMd,
+        version: current.version + 1,
+        revision: current.revision + 1,
+        approvedVersion: null,
+        status: 'pending_review',
+        updatedAt: new Date(),
+      })
+      .where(eq(notes.id, id))
+      .returning();
+
+    await tx.insert(noteVersions).values(await versionRow(tx, next, OBSIDIAN_AUTHOR, 'Cambio en Obsidian'));
+    await tx
+      .update(noteReviews)
+      .set({ invalidatedAt: new Date() })
+      .where(
+        and(
+          eq(noteReviews.noteId, id),
+          eq(noteReviews.kind, 'approval'),
+          isNull(noteReviews.invalidatedAt),
+        ),
+      );
+    return next;
+  });
+
+  await rebuildLinks(id);
+  emitEvent('note.changed', { id, action: 'updated', title: row.title });
+  return row;
+}
+
+/** A note from a vault file, pending review. Repeating it changes nothing. */
+export async function createExternalNote(
+  id: string,
+  title: string,
+  contentMd: string,
+): Promise<Note> {
+  const [existing] = await db.select().from(notes).where(eq(notes.id, id)).limit(1);
+  if (existing) return existing;
+  if (contentMd.length > NOTE_CONTENT_MAX) throw new NoteTooLargeError();
+  if ((await titleIndex()).has(normalizeTitle(title))) throw new DuplicateNoteTitleError(title);
+
+  const row = await insertNote(
+    {
+      id,
+      title,
+      contentMd,
+      source: 'obsidian',
+      status: 'pending_review',
+      authorType: 'system',
+      authorId: null,
+      authorName: OBSIDIAN_AUTHOR.name,
+    },
+    OBSIDIAN_AUTHOR,
+    'Importada de Obsidian',
+  );
+  await rebuildAllLinks();
+  emitEvent('note.changed', { id, action: 'created', title });
+  return row;
 }
 
 // ---------------------------------------------------------------------------

@@ -153,8 +153,14 @@ describe('delegated authorship', () => {
     expect(isOwnNote(delegated, agent)).toBe(false);
   });
 
-  it('cannot be rewritten by an update', () => {
-    const parsed = noteUpdateSchema.parse({ expectedRevision: 1, originAuthor: 'otro' });
-    expect(parsed).not.toHaveProperty('originAuthor');
+  // It is recorded on the version the update creates, never on the note.
+  it('may be declared per update without becoming an authorship change', () => {
+    const parsed = noteUpdateSchema.parse({
+      expectedRevision: 1,
+      originAuthor: 'otro',
+      authorId: 'otro',
+    });
+    expect(parsed.originAuthor).toBe('otro');
+    expect(parsed).not.toHaveProperty('authorId');
   });
 });

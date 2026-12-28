@@ -356,4 +356,18 @@ describe.skipIf(!url)('notes on PostgreSQL', () => {
       expect(again.body.code).toBe('invalid_state');
     });
   });
+
+  it('creates a note once when appends race for a new title, losing none', async () => {
+    const name = title('carrera');
+    const results = await Promise.all(
+      Array.from({ length: 12 }, (_, index) =>
+        mcp(alice, 'append_note', { title: name, contentMd: `linea-${index};` }),
+      ),
+    );
+    expect(results.filter((result) => result.isError)).toEqual([]);
+    const { body } = await mcp(alice, 'get_note_by_title', { title: name });
+    for (let index = 0; index < 12; index += 1) {
+      expect(body.note.contentMd).toContain(`linea-${index};`);
+    }
+  });
 });

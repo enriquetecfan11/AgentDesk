@@ -61,6 +61,12 @@ export async function route(handler: () => Promise<Response>): Promise<Response>
         { status: 422 },
       );
     }
+    // A repeated name or identifier: the driver's code travels on the cause.
+    const failure = error as { code?: string; cause?: { code?: string } } | null;
+    if ((failure?.code ?? failure?.cause?.code) === '23505') {
+      const message = 'Ya existe un elemento con ese nombre o identificador';
+      return Response.json(errorBody({ message, code: 'conflict' }), { status: 409 });
+    }
     console.error('[api] error no controlado', error);
     return Response.json({ error: 'Error interno del servidor' }, { status: 500 });
   }

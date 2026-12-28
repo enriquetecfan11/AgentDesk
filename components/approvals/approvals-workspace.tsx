@@ -116,7 +116,7 @@ export function ApprovalsWorkspace({ initialApprovals }: { initialApprovals: App
                       {statusMeta.label}
                     </span>
 
-                    <span className="min-w-0 flex-1 truncate text-sm">{approval.title}</span>
+                    <span className="min-w-40 flex-1 truncate text-sm">{approval.title}</span>
 
                     <code className="max-w-full shrink-0 truncate font-mono text-[11px] text-muted-foreground">
                       {approval.tool}

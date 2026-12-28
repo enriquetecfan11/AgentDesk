@@ -82,7 +82,10 @@ BACKUP_FILE="$SAFETY" ./scripts/backup.sh > /dev/null
 # ---------------------------------------------------------------------------
 
 info "parando la app…"
-docker compose stop app > /dev/null
+# El worker de Obsidian no puede leer una base a medio cargar: escribiría en los
+# vaults a partir de datos incompletos.
+WORKER="$(docker compose ps --status running --services 2> /dev/null | grep -x obsidian-worker || true)"
+docker compose stop app $WORKER > /dev/null
 
 info "recreando la base de datos…"
 docker compose exec -T db psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
@@ -118,6 +121,7 @@ done
 
 printf '\n'
 if [ -n "$HEALTHY" ]; then
+  [ -z "$WORKER" ] || docker compose up -d "$WORKER" > /dev/null
   printf 'Restauración completada. La app está healthy.\n'
 else
   printf 'La restauración terminó, pero la app aún no está healthy.\n'
