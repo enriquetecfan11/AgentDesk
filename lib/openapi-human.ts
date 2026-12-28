@@ -78,6 +78,10 @@ export function humanPaths(): Record<string, Record<string, Json>> {
   add('/api/approvals/{id}', 'patch', 'Decidir aprobación', { body: v.approvalDecisionSchema, schema: envelope('approval', 'Approval'), description: 'Rechazar exige reason. Una decisión ya tomada o caducada devuelve 409.' });
   add('/api/runs', 'get', 'Lista de ejecuciones', { parameters: query('status', 'agentId', 'taskId'), schema: list('runs', 'Run') });
   add('/api/runs/{id}', 'get', 'Detalle de ejecución', { schema: ref('RunDetail') });
+  add('/api/agent-groups', 'get', 'Lista de grupos de agentes');
+  add('/api/agent-groups', 'post', 'Crear grupo de agentes', { body: v.agentGroupCreateSchema, status: 201 });
+  add('/api/agent-groups/{id}', 'patch', 'Renombrar o reordenar un grupo', { body: v.agentGroupUpdateSchema });
+  add('/api/agent-groups/{id}', 'delete', 'Eliminar grupo (sus agentes quedan sin grupo)', { schema: ref('Ok') });
   add('/api/agents/{id}/tokens', 'get', 'Tokens del agente (sin secretos)');
   add('/api/agents/{id}/tokens', 'post', 'Crear token (secreto visible una sola vez)', { body: v.tokenCreateSchema, status: 201 });
   add('/api/tokens/{id}', 'delete', 'Revocar o eliminar token', { parameters: query('hard'), schema: ref('Ok') });

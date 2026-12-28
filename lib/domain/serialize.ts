@@ -229,6 +229,9 @@ export function serializeAgent(
   return {
     id: agent.id,
     name: agent.name,
+    groupId: agent.groupId,
+    platform: agent.platform,
+    directAccess: agent.directAccess,
     description: agent.description,
     capabilities: agent.capabilities ?? [],
     status: agent.status,

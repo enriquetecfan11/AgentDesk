@@ -19,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { AgentPlacementFields, type AgentPlacement } from '@/components/agents/agent-fields';
 import { DelegateDialog } from '@/components/agents/delegate-dialog';
 import { NewTokenDialog } from '@/components/agents/token-dialog';
 import {
@@ -56,11 +57,12 @@ import { copyText } from '@/lib/clipboard';
 import { api } from '@/lib/api-client';
 import { formatRelative, formatTimestamp } from '@/lib/dates';
 import { scopeLabel } from '@/lib/agent-token';
-import type { AgentDTO, ApiTokenDTO, DelegationDTO, RunDTO } from '@/lib/types';
+import type { AgentDTO, AgentGroupDTO, ApiTokenDTO, DelegationDTO, RunDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 export function AgentDetail({
   agent,
+  groups,
   tokens,
   delegations,
   runs,
@@ -68,6 +70,7 @@ export function AgentDetail({
   baseUrl,
 }: {
   agent: AgentDTO;
+  groups: AgentGroupDTO[];
   tokens: ApiTokenDTO[];
   delegations: DelegationDTO[];
   runs: RunDTO[];
@@ -148,6 +151,15 @@ export function AgentDetail({
 
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg font-semibold tracking-tight">{agent.name}</h1>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {[
+              groups.find((group) => group.id === agent.groupId)?.name ?? 'Sin grupo',
+              agent.platform,
+              agent.directAccess ? 'Acceso directo (MCP/API)' : 'Sin acceso directo',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
           {agent.description ? (
             <p className="mt-0.5 text-sm text-muted-foreground">{agent.description}</p>
           ) : (
@@ -183,7 +195,7 @@ export function AgentDetail({
             </SelectContent>
           </Select>
 
-          <EditAgentDialog agent={agent} />
+          <EditAgentDialog agent={agent} groups={groups} />
 
           <DelegateDialog
             agentId={agent.id}
@@ -220,23 +232,27 @@ export function AgentDetail({
         </div>
       </header>
 
-      <QuickStart baseUrl={baseUrl} />
+      {agent.directAccess && <QuickStart baseUrl={baseUrl} />}
 
       <Section
         icon={<KeyRound className="size-4 text-muted-foreground" />}
         title="Tokens"
         description="Cada token tiene sus scopes. Solo se ve el prefijo: el valor se muestra una vez al crearlo."
         action={
-          <NewTokenDialog
-            agentId={agent.id}
-            baseUrl={baseUrl}
-            onCreated={() => router.refresh()}
-          />
+          agent.directAccess && (
+            <NewTokenDialog
+              agentId={agent.id}
+              baseUrl={baseUrl}
+              onCreated={() => router.refresh()}
+            />
+          )
         }
       >
         {tokens.length === 0 ? (
           <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-            Este agente no tiene tokens: sin uno no puede llamar a la API.
+            {agent.directAccess
+              ? 'Este agente no tiene tokens: sin uno no puede llamar a la API.'
+              : 'Agente registrado sin acceso directo: no admite tokens.'}
           </p>
         ) : (
           <ul className="divide-y divide-border">
@@ -542,12 +558,17 @@ function QuickStart({ baseUrl }: { baseUrl: string }) {
   );
 }
 
-function EditAgentDialog({ agent }: { agent: AgentDTO }) {
+function EditAgentDialog({ agent, groups }: { agent: AgentDTO; groups: AgentGroupDTO[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(agent.name);
   const [description, setDescription] = useState(agent.description ?? '');
   const [capabilities, setCapabilities] = useState(agent.capabilities.join(', '));
+  const [placement, setPlacement] = useState<AgentPlacement>({
+    groupId: agent.groupId,
+    platform: agent.platform ?? '',
+    directAccess: agent.directAccess,
+  });
   const [busy, setBusy] = useState(false);
 
   async function submit() {
@@ -561,6 +582,8 @@ function EditAgentDialog({ agent }: { agent: AgentDTO }) {
       await api.patch(`/api/agents/${agent.id}`, {
         name: name.trim(),
         description: description.trim() || null,
+        ...placement,
+        platform: placement.platform.trim() || null,
         capabilities: capabilities
           .split(',')
           .map((value) => value.trim())
@@ -602,6 +625,12 @@ function EditAgentDialog({ agent }: { agent: AgentDTO }) {
               onChange={(event) => setName(event.target.value)}
             />
           </div>
+          <AgentPlacementFields
+            idPrefix="edit-agent"
+            groups={groups}
+            value={placement}
+            onChange={setPlacement}
+          />
           <div className="space-y-1.5">
             <Label htmlFor="edit-agent-description">Descripción</Label>
             <Textarea

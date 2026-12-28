@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { AgentDetail } from '@/components/agents/agent-detail';
 import { getBaseUrl } from '@/lib/base-url';
+import { listAgentGroups } from '@/lib/domain/agent-groups';
 import { getAgent, listTokens } from '@/lib/domain/agents';
 import { listDelegations } from '@/lib/domain/delegations';
 import { listRuns } from '@/lib/domain/runs';
@@ -18,11 +19,12 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
   const agent = await getAgent(id);
   if (!agent) notFound();
 
-  const [tokens, delegations, runs, tasks] = await Promise.all([
+  const [tokens, delegations, runs, tasks, groups] = await Promise.all([
     listTokens(id),
     listDelegations({ agentId: id, limit: 50 }),
     listRuns({ agentId: id, limit: 25 }),
     listTasks({ limit: 200 }),
+    listAgentGroups(),
   ]);
 
   // The origin the user actually opened: the quick-start commands and the MCP
@@ -32,6 +34,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
   return (
     <AgentDetail
       agent={agent}
+      groups={groups}
       tokens={tokens}
       delegations={delegations}
       runs={runs}

@@ -274,8 +274,20 @@ export const noteImportSchema = z.object({
 // Agents
 // ---------------------------------------------------------------------------
 
+export const agentGroupCreateSchema = z.object({
+  name: z.string().trim().min(1, 'El nombre es obligatorio').max(60),
+});
+
+export const agentGroupUpdateSchema = z.object({
+  name: agentGroupCreateSchema.shape.name.optional(),
+  sortOrder: z.number().int().min(0).max(10_000).optional(),
+});
+
 export const agentCreateSchema = z.object({
   name: z.string().trim().min(1, 'El nombre es obligatorio').max(120),
+  groupId: z.uuid().nullish(),
+  platform: z.string().trim().max(60).nullish(),
+  directAccess: z.boolean().default(true),
   description: z.string().trim().max(2000).nullish(),
   capabilities: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
   status: z.enum(['active', 'paused', 'archived']).default('active'),
@@ -283,6 +295,7 @@ export const agentCreateSchema = z.object({
 
 /** See the note on `projectUpdateSchema`. */
 export const agentUpdateSchema = agentCreateSchema.partial().extend({
+  directAccess: z.boolean().optional(),
   status: z.enum(['active', 'paused', 'archived']).optional(),
 });
 
@@ -494,6 +507,8 @@ export type NoteAppendInput = z.infer<typeof noteAppendSchema>;
 export type NoteUpsertInput = z.infer<typeof noteUpsertSchema>;
 export type NoteListQuery = z.infer<typeof noteListQuerySchema>;
 export type NoteImportInput = z.infer<typeof noteImportSchema>;
+export type AgentGroupCreateInput = z.infer<typeof agentGroupCreateSchema>;
+export type AgentGroupUpdateInput = z.infer<typeof agentGroupUpdateSchema>;
 export type AgentCreateInput = z.infer<typeof agentCreateSchema>;
 export type AgentUpdateInput = z.infer<typeof agentUpdateSchema>;
 export type TokenCreateInput = z.infer<typeof tokenCreateSchema>;

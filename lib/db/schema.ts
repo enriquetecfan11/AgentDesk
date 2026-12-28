@@ -310,9 +310,27 @@ export const noteLinks = pgTable(
 // Agents, delegations, runs
 // ---------------------------------------------------------------------------
 
+/** Folders for the agents screen. Purely organisational: they grant nothing. */
+export const agentGroups = pgTable(
+  'agent_groups',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [uniqueIndex('agent_groups_name_unique').on(t.name)],
+);
+
 export const agents = pgTable('agents', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
+  groupId: uuid('group_id').references(() => agentGroups.id, { onDelete: 'set null' }),
+  // The system the agent lives in, e.g. "Mara OS". A free label.
+  platform: text('platform'),
+  // False: registered only. It gets no tokens and none of its tokens work.
+  directAccess: boolean('direct_access').notNull().default(true),
   description: text('description'),
   capabilities: text('capabilities').array().notNull().default([]),
   status: agentStatusEnum('status').notNull().default('active'),
@@ -601,6 +619,7 @@ export type TaskPriority = Task['priority'];
 export type Note = typeof notes.$inferSelect;
 export type NewNote = typeof notes.$inferInsert;
 
+export type AgentGroup = typeof agentGroups.$inferSelect;
 export type Agent = typeof agents.$inferSelect;
 export type NewAgent = typeof agents.$inferInsert;
 export type Delegation = typeof delegations.$inferSelect;

@@ -31,6 +31,8 @@ Los endpoints de la izquierda exigen **sesión de usuario** (cookie `ad_session`
 | `GET` | `/api/notes/export` | Descargar el vault completo en un `.zip` |
 | `GET` `POST` | `/api/agents` | Listar / crear agentes (`?archived=true`) |
 | `GET` `PATCH` `DELETE` | `/api/agents/:id` | Agente con sus tokens, delegaciones y runs |
+| `GET` `POST` | `/api/agent-groups` | Listar / crear grupos de agentes |
+| `PATCH` `DELETE` | `/api/agent-groups/:id` | Renombrar, reordenar o eliminar (los agentes quedan sin grupo) |
 | `GET` `POST` | `/api/agents/:id/tokens` | Listar / emitir tokens (el secreto sale una sola vez) |
 | `DELETE` | `/api/tokens/:id` | Revocar un token (`?hard=true` para borrarlo) |
 | `GET` `POST` | `/api/delegations` | Listar / crear delegaciones (`?agentId=&taskId=&status=`) |

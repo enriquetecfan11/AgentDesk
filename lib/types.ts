@@ -190,9 +190,19 @@ export type NoteDetailDTO = {
 
 export type AgentRef = { id: string; name: string };
 
+export type AgentGroupDTO = {
+  id: string;
+  name: string;
+  sortOrder: number;
+};
+
 export type AgentDTO = {
   id: string;
   name: string;
+  groupId: string | null;
+  platform: string | null;
+  /** Whether the agent may hold tokens and call the API/MCP itself. */
+  directAccess: boolean;
   description: string | null;
   capabilities: string[];
   status: 'active' | 'paused' | 'archived';

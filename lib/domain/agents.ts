@@ -8,6 +8,8 @@ import { tokenDisplayPrefix } from '@/lib/agent-token';
 import { hashAgentToken } from '@/lib/auth/agent';
 import { OPEN_DELEGATION_STATUSES, type AgentStatusValue } from '@/lib/constants';
 import { db } from '@/lib/db/client';
+import { requireAgentGroup } from '@/lib/domain/agent-groups';
+import { conflict } from '@/lib/domain/errors';
 import { agents, apiTokens, delegations, runs } from '@/lib/db/schema';
 import { purgeRunFiles } from '@/lib/domain/runs';
 import { serializeAgent, serializeToken } from '@/lib/domain/serialize';
@@ -107,10 +109,15 @@ export async function getAgent(id: string): Promise<AgentDTO | null> {
 }
 
 export async function createAgent(input: AgentCreateInput): Promise<AgentDTO> {
+  if (input.groupId) await requireAgentGroup(input.groupId);
+
   const [row] = await db
     .insert(agents)
     .values({
       name: input.name,
+      groupId: input.groupId ?? null,
+      platform: input.platform || null,
+      directAccess: input.directAccess,
       description: input.description ?? null,
       capabilities: input.capabilities ?? [],
       status: input.status,
@@ -123,7 +130,12 @@ export async function createAgent(input: AgentCreateInput): Promise<AgentDTO> {
 export async function updateAgent(id: string, input: AgentUpdateInput): Promise<AgentDTO | null> {
   const patch: Partial<typeof agents.$inferInsert> = { updatedAt: new Date() };
 
+  if (input.groupId) await requireAgentGroup(input.groupId);
+
   if (input.name !== undefined) patch.name = input.name;
+  if (input.groupId !== undefined) patch.groupId = input.groupId;
+  if (input.platform !== undefined) patch.platform = input.platform || null;
+  if (input.directAccess !== undefined) patch.directAccess = input.directAccess;
   if (input.description !== undefined) patch.description = input.description ?? null;
   if (input.capabilities !== undefined) patch.capabilities = input.capabilities;
   if (input.status !== undefined) patch.status = input.status;
@@ -195,8 +207,13 @@ export async function createToken(
   agentId: string,
   input: TokenCreateInput,
 ): Promise<ApiTokenCreatedDTO> {
-  const agent = await getAgentRef(agentId);
+  const [agent] = await db
+    .select({ directAccess: agents.directAccess })
+    .from(agents)
+    .where(eq(agents.id, agentId))
+    .limit(1);
   if (!agent) throw new AgentNotFoundError();
+  if (!agent.directAccess) throw conflict('Este agente no tiene acceso directo: no admite tokens');
 
   const secret = `agt_${randomBytes(32).toString('base64url')}`;
 

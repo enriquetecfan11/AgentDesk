@@ -57,6 +57,7 @@ export async function resolveAgentToken(raw: string): Promise<AgentActor | null>
       and(
         eq(apiTokens.tokenHash, hashAgentToken(raw)),
         isNull(apiTokens.revokedAt),
+        eq(agents.directAccess, true),
         // `expiresAt IS NULL` means "never expires".
         or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, new Date())),
       ),
