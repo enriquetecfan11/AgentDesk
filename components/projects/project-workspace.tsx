@@ -110,15 +110,15 @@ export function ProjectWorkspace({
 
         <dl className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-3">
           <div>
-            <dt className="text-[11px] text-muted-foreground">Estado</dt>
+            <dt className="text-2xs text-muted-foreground">Estado</dt>
             <dd>{PROJECT_STATUS_META[project.status].label}</dd>
           </div>
           <div>
-            <dt className="text-[11px] text-muted-foreground">Fecha objetivo</dt>
+            <dt className="text-2xs text-muted-foreground">Fecha objetivo</dt>
             <dd>{project.targetDate ? formatDueLabel(project.targetDate) : '—'}</dd>
           </div>
           <div>
-            <dt className="text-[11px] text-muted-foreground">Tareas completadas</dt>
+            <dt className="text-2xs text-muted-foreground">Tareas completadas</dt>
             <dd>
               <ProjectProgress project={project} className="pt-1" />
             </dd>
@@ -142,7 +142,7 @@ export function ProjectWorkspace({
                       ),
                     )
                   }
-                  className="grid size-7 shrink-0 place-items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="grid size-7 shrink-0 place-items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label={
                     milestone.done
                       ? `Marcar «${milestone.title}» como pendiente`
@@ -168,7 +168,7 @@ export function ProjectWorkspace({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-7 text-muted-foreground hover:text-destructive focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                  className="size-control-sm text-muted-foreground hover:text-destructive focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
                   onClick={() =>
                     saveMilestones(
                       project.milestones.filter((_, position) => position !== index),
@@ -188,7 +188,7 @@ export function ProjectWorkspace({
               value={draftMilestone}
               onChange={(event) => setDraftMilestone(event.target.value)}
               placeholder="Añadir hito"
-              className="h-8 border-0 px-0 text-sm shadow-none focus-visible:ring-0"
+              className="h-control border-0 px-0 text-sm shadow-none focus-visible:ring-0"
               aria-label="Nuevo hito"
             />
           </form>
@@ -218,10 +218,10 @@ export function ProjectWorkspace({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="shrink-0 px-3 pt-3">
-        <nav className="text-[11px] text-muted-foreground" aria-label="Migas de pan">
+        <nav className="text-2xs text-muted-foreground" aria-label="Migas de pan">
           <Link
             href="/projects"
-            className="rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Proyectos
           </Link>
@@ -229,16 +229,16 @@ export function ProjectWorkspace({
 
         <div className="flex items-center gap-2">
           <span
-            className="size-3 shrink-0 rounded-[4px]"
+            className="size-3 shrink-0 rounded-sm"
             style={{ background: project.color ?? 'hsl(var(--muted-foreground))' }}
           />
           <h1 className="min-w-0 truncate text-base font-semibold tracking-tight">{project.name}</h1>
           {project.identifier && (
-            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+            <span className="shrink-0 font-mono text-2xs text-muted-foreground">
               {project.identifier}
             </span>
           )}
-          <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+          <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground">
             {PROJECT_STATUS_META[project.status].label}
           </span>
           <span className="ml-auto">

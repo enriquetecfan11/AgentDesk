@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 
 /** The look shared by the review of a note and of a vault proposal. */
-export const REVIEW_BUTTON = 'h-7 gap-1 px-2 text-[11px]';
+export const REVIEW_BUTTON = 'h-7 gap-1 px-2 text-2xs';
 
 export function Facts({ children }: { children: ReactNode }) {
-  return <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px]">{children}</dl>;
+  return <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-2xs">{children}</dl>;
 }
 
 export function Fact({ term, children }: { term: string; children: ReactNode }) {

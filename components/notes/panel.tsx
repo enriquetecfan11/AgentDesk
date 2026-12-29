@@ -108,7 +108,7 @@ export function Panel({
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 text-muted-foreground"
+          className="size-control text-muted-foreground"
           onClick={() => setFolded(false)}
           aria-label={`Mostrar ${label}`}
           title={`Mostrar ${label}`}

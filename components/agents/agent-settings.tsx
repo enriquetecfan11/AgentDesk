@@ -103,7 +103,7 @@ export function AgentSettings({ agent, groups }: { agent: AgentDTO; groups: Agen
             value={agent.status}
             onValueChange={(value) => void changeStatus(value as AgentDTO['status'])}
           >
-            <SelectTrigger className="h-8 w-full text-xs sm:w-48" aria-label="Estado del agente">
+            <SelectTrigger className="h-control w-full text-xs sm:w-48" aria-label="Estado del agente">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -150,9 +150,9 @@ export function AgentSettings({ agent, groups }: { agent: AgentDTO; groups: Agen
               value={capabilities}
               onChange={(event) => setCapabilities(event.target.value)}
             />
-            <p className="text-[11px] text-muted-foreground">Separadas por comas.</p>
+            <p className="text-2xs text-muted-foreground">Separadas por comas.</p>
           </div>
-          <Button type="submit" size="sm" className="h-8 text-xs" disabled={busy}>
+          <Button type="submit" size="sm" className="h-control text-xs" disabled={busy}>
             {busy && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
             Guardar cambios
           </Button>
@@ -169,7 +169,7 @@ export function AgentSettings({ agent, groups }: { agent: AgentDTO; groups: Agen
               <Button
                 size="sm"
                 variant="outline"
-                className="h-8 gap-1.5 text-xs text-destructive hover:text-destructive"
+                className="h-control gap-1.5 text-xs text-destructive hover:text-destructive"
               >
                 <Trash2 className="size-3.5" />
                 Eliminar agente

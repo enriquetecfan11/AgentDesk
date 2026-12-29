@@ -208,7 +208,7 @@ export function ActivityLines({
                 {detail && ` «${detail}»`}
               </span>
             </p>
-            <time dateTime={entry.createdAt} className="shrink-0 text-[11px] text-muted-foreground">
+            <time dateTime={entry.createdAt} className="shrink-0 text-2xs text-muted-foreground">
               {formatRelative(entry.createdAt)}
             </time>
           </li>

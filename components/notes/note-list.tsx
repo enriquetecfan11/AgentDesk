@@ -70,7 +70,7 @@ export function SortMenu({
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 gap-1 px-2 text-[11px] text-muted-foreground"
+          className="h-control-sm gap-1 px-2 text-2xs text-muted-foreground"
           aria-label={`Ordenar por: ${current.label}`}
         >
           <ArrowDownUp className="size-3.5" />
@@ -194,7 +194,7 @@ export function NoteList({
                   {favorites.has(note.id) && (
                     <Star className="size-3 shrink-0 fill-current text-accent" aria-label="Favorita" />
                   )}
-                  <span className={cn('truncate', compact ? 'text-xs' : 'text-[13px] font-medium')}>
+                  <span className={cn('truncate', compact ? 'text-xs' : 'text-ui font-medium')}>
                     {note.title}
                   </span>
                 </span>
@@ -202,7 +202,7 @@ export function NoteList({
                   <span className="truncate text-xs text-muted-foreground">{note.excerpt}</span>
                 )}
                 {!compact && (
-                <span className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
+                <span className="flex min-w-0 items-center gap-2 text-2xs text-muted-foreground">
                   <span className="inline-flex shrink-0 items-center gap-1">
                     <StatusDot status={note.status} />
                     {NOTE_STATUS_LABELS[note.status]}
@@ -234,7 +234,7 @@ export function NoteList({
                 </span>
                 )}
                 {!compact && organization.length > 0 && (
-                  <span className="truncate text-[11px] text-muted-foreground/80">
+                  <span className="truncate text-2xs text-muted-foreground/80">
                     {organization.join(' · ')}
                   </span>
                 )}

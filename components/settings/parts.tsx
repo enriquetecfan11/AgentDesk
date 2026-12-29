@@ -44,7 +44,7 @@ export function SettingsCard({
 }) {
   return (
     <section className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-card py-2.5">
         <div className="min-w-0">
           <h3 className="text-sm font-medium">{title}</h3>
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
@@ -72,7 +72,7 @@ export function Row({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-0.5 px-4 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+    <div className="flex flex-col gap-0.5 px-card py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className={cn('min-w-0 break-words sm:text-right', mono && 'font-mono text-xs')}>
         {children ?? value}

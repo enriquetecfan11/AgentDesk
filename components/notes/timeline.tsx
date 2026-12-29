@@ -3,6 +3,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { EmptyState } from '@/components/shared/states';
 import { formatTimestamp } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 
@@ -26,7 +27,7 @@ const TONES = {
 /** What happened, newest first. It only shows what it is given. */
 export function Timeline({ items }: { items: TimelineItem[] }) {
   if (items.length === 0) {
-    return <p className="text-xs text-muted-foreground">Sin actividad registrada.</p>;
+    return <EmptyState variant="inline" title="Sin actividad registrada." />;
   }
   const sorted = [...items].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
@@ -49,7 +50,7 @@ export function Timeline({ items }: { items: TimelineItem[] }) {
           </span>
           <div className="min-w-0 flex-1 pt-0.5">
             <p className="break-words font-medium">{item.title}</p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-2xs text-muted-foreground">
               {item.who && `${item.who} · `}
               <time dateTime={item.at}>{formatTimestamp(item.at)}</time>
             </p>

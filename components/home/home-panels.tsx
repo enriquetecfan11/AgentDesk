@@ -19,7 +19,7 @@ import type { VaultProposalDTO } from '@/lib/vault/types';
 
 const ROW =
   'flex h-11 flex-col justify-center border-b border-border/70 px-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
-const META = 'flex items-center gap-2 text-[11px] text-muted-foreground';
+const META = 'flex items-center gap-2 text-2xs text-muted-foreground';
 /** The most rows of «Requiere atención» and «Agentes», on the tallest screens. */
 const PANEL_ROWS = 9;
 
@@ -62,7 +62,7 @@ function RunRow({ run, className }: { run: RunDTO; className?: string }) {
 function RunColumn({ title, runs, empty }: { title: string; runs: RunDTO[]; empty: string }) {
   return (
     <div className="min-w-0">
-      <h3 className="border-b border-border/70 px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+      <h3 className="border-b border-border/70 px-3 py-1 text-3xs font-medium uppercase tracking-wide text-muted-foreground">
         {title}
       </h3>
       {runs.length === 0 ? (
@@ -169,7 +169,7 @@ export function HomePanels({
             <PanelLink href="/notes">Notas {noteCount}</PanelLink>
             <PanelLink href="/notes/vault?view=proposals">Propuestas {proposals.length}</PanelLink>
             {conflicts.length > 0 && (
-              <span className="text-[11px] text-destructive">Conflictos {conflicts.length}</span>
+              <span className="text-2xs text-destructive">Conflictos {conflicts.length}</span>
             )}
           </>
         }
@@ -210,11 +210,11 @@ export function HomePanels({
             {busiest.slice(0, PANEL_ROWS).map((agent, index) => (
               <li key={agent.id} className={index >= 7 ? 'hidden tall:block' : undefined}>
                 <Link href={`/agents/${agent.id}`} className={ROW}>
-                  <span className="flex items-center gap-2 text-[11px]">
+                  <span className="flex items-center gap-2 text-2xs">
                     <span className="min-w-0 flex-1 truncate text-sm">{agent.name}</span>
                     <StatusBadge status={agent.status} />
                   </span>
-                  <span className="truncate text-[11px] text-muted-foreground">
+                  <span className="truncate text-2xs text-muted-foreground">
                     {[
                       agent.activeRuns > 0 &&
                         (agent.activeRuns === 1 ? '1 run activo' : `${agent.activeRuns} runs activos`),

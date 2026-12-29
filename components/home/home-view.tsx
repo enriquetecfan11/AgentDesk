@@ -144,7 +144,7 @@ export function HomeView({
           <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
             <div className="flex items-baseline gap-2">
               <h1 className="text-base font-semibold tracking-tight">Inicio</h1>
-              <p className="text-[11px] text-muted-foreground" suppressHydrationWarning>
+              <p className="text-2xs text-muted-foreground" suppressHydrationWarning>
                 {format(new Date(), "EEEE, d 'de' MMMM", { locale: es })}
               </p>
             </div>
@@ -165,7 +165,7 @@ export function HomeView({
                     >
                       {item.value}
                     </span>
-                    <span className="truncate text-[11px] text-muted-foreground">{item.label}</span>
+                    <span className="truncate text-2xs text-muted-foreground">{item.label}</span>
                   </>
                 );
 
@@ -225,7 +225,7 @@ export function HomeView({
               footer={
                 <>
                   {tab === 'today' && doneToday > 0 && (
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-2xs text-muted-foreground">
                       {doneToday === 1 ? '1 completada' : `${doneToday} completadas`} hoy
                     </span>
                   )}

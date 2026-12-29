@@ -118,10 +118,10 @@ export function AgentDetail({
       <header className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-base font-semibold tracking-tight">{agent.name}</h1>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             {[group, agent.platform].filter(Boolean).join(' · ')}
           </p>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground">
             <StatusBadge status={agent.status} />
             <span>{accessLabel(agent)}</span>
             <span>{credentialLabel(agent, liveTokens.length)}</span>
@@ -174,7 +174,7 @@ export function AgentDetail({
                   {agent.capabilities.map((capability) => (
                     <li
                       key={capability}
-                      className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
+                      className="rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground"
                     >
                       {capability}
                     </li>
@@ -207,7 +207,7 @@ export function AgentDetail({
                     <span className={DELEGATION_STATUS_META[delegation.status].text}>
                       {DELEGATION_STATUS_META[delegation.status].label}
                     </span>
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-2xs text-muted-foreground">
                       {formatRelative(delegation.createdAt)}
                     </span>
                   </li>
@@ -233,7 +233,7 @@ export function AgentDetail({
                 <label htmlFor="agent-access" className="text-xs font-medium">
                   Acceso directo (MCP/API)
                 </label>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-2xs text-muted-foreground">
                   Sin él, el agente queda solo registrado y sus tokens no funcionan.
                 </p>
               </div>
@@ -274,7 +274,7 @@ export function AgentDetail({
                       {token.scopes.map((scope) => (
                         <li
                           key={scope}
-                          className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                          className="rounded-sm border border-border px-1.5 py-0.5 text-2xs text-muted-foreground"
                           title={scope}
                         >
                           {scopeLabel(scope)}
@@ -299,7 +299,7 @@ export function AgentDetail({
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
+      <dt className="text-2xs text-muted-foreground">{label}</dt>
       <dd className="break-words">{children}</dd>
     </div>
   );
@@ -309,7 +309,7 @@ function TabLink({ label = 'Ver todo', onClick }: { label?: string; onClick: () 
   return (
     <button
       type="button"
-      className="text-[11px] text-muted-foreground hover:text-foreground"
+      className="text-2xs text-muted-foreground hover:text-foreground"
       onClick={onClick}
     >
       {label}

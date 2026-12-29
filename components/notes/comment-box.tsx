@@ -28,7 +28,7 @@ export function CommentBox({
       <Button
         size="sm"
         variant="outline"
-        className="h-7 text-[11px]"
+        className="h-control-sm text-2xs"
         disabled={busy || !comment.trim()}
         onClick={async () => {
           setBusy(true);

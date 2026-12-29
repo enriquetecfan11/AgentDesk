@@ -106,7 +106,7 @@ export function TaskComposer({
             maxLength={500}
             required
             aria-label="Título"
-            className="h-10 border-0 px-0 text-base shadow-none focus-visible:ring-0"
+            className="h-control-xl border-0 px-0 text-base shadow-none focus-visible:ring-0"
           />
 
           <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-3">

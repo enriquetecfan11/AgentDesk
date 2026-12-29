@@ -42,11 +42,11 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
 export function CodeBlock({ title, code }: { title: ReactNode; code: string }) {
   return (
     <figure className="min-w-0 overflow-hidden rounded-md border border-border bg-muted/30">
-      <figcaption className="flex items-center justify-between gap-2 border-b border-border py-0.5 pl-3 pr-1 text-[11px] text-muted-foreground">
+      <figcaption className="flex items-center justify-between gap-2 border-b border-border py-0.5 pl-3 pr-1 text-2xs text-muted-foreground">
         <span className="min-w-0 truncate">{title}</span>
         <CopyButton value={code} label="Copiar bloque" />
       </figcaption>
-      <pre className="max-h-64 overflow-auto p-3 text-[11px] leading-relaxed">
+      <pre className="max-h-64 overflow-auto p-3 text-2xs leading-relaxed">
         <code className="font-mono">{code}</code>
       </pre>
     </figure>
@@ -93,7 +93,7 @@ export function RoutePicker({
               />
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-medium">{label}</span>
-                <span className="mt-0.5 block text-[11px] text-muted-foreground">{hint}</span>
+                <span className="mt-0.5 block text-2xs text-muted-foreground">{hint}</span>
               </span>
               <span
                 aria-hidden
@@ -104,7 +104,7 @@ export function RoutePicker({
               />
             </button>
             <div className="flex items-center gap-1 border-t border-border py-0.5 pl-3 pr-1">
-              <code className="min-w-0 flex-1 break-all font-mono text-[11px]">{url}</code>
+              <code className="min-w-0 flex-1 break-all font-mono text-2xs">{url}</code>
               <CopyButton value={url} label={`Copiar dirección de ${label}`} />
             </div>
           </div>

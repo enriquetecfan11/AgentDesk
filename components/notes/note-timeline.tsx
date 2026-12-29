@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { Loading } from '@/components/shared/states';
+import { ErrorState, Loading } from '@/components/shared/states';
 import { Timeline, type TimelineItem } from '@/components/notes/timeline';
 import { api } from '@/lib/api-client';
 import { VAULT_LABELS, type NoteSyncDTO } from '@/lib/obsidian/types';
@@ -61,11 +61,11 @@ export function NoteTimeline({
       who: version.authorName,
       body: (
         <details>
-          <summary className="cursor-pointer text-[11px] text-muted-foreground">
+          <summary className="cursor-pointer text-2xs text-muted-foreground">
             Ver el texto
           </summary>
           <p className="mt-1 font-medium">{version.title}</p>
-          <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2 text-[11px]">
+          <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2 text-2xs">
             {version.contentMd}
           </pre>
         </details>
@@ -110,19 +110,18 @@ export function NoteTimeline({
   return (
     <>
       {failed && (
-        <p role="alert" className="text-destructive">
-          No se pudo cargar el historial de versiones.{' '}
-          <button type="button" className="underline" onClick={() => setAttempt(attempt + 1)}>
-            Reintentar
-          </button>
-        </p>
+        <ErrorState
+          variant="inline"
+          message="No se pudo cargar el historial de versiones."
+          onRetry={() => setAttempt(attempt + 1)}
+        />
       )}
       {versions === null && !failed ? (
         <Loading />
       ) : (
         <Timeline items={items} />
       )}
-      <p className="border-t border-border pt-2 text-[11px] text-muted-foreground">
+      <p className="border-t border-border pt-2 text-2xs text-muted-foreground">
         Incluye versiones, comentarios, aprobaciones y sincronización reciente. Los envíos a
         revisión, archivados, descartes o restauraciones sin comentario no se pueden mostrar aquí.
       </p>

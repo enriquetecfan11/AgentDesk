@@ -242,7 +242,7 @@ function ProjectLane({
             type="button"
             onClick={onToggle}
             aria-expanded={!isCollapsed}
-            className="flex min-w-0 items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-w-0 items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             title={isCollapsed ? 'Expandir' : 'Plegar'}
           >
             <ChevronDown
@@ -252,12 +252,12 @@ function ProjectLane({
               )}
             />
             {lane.color ? (
-              <span className="size-2.5 shrink-0 rounded-[4px]" style={{ background: lane.color }} />
+              <span className="size-2.5 shrink-0 rounded-sm" style={{ background: lane.color }} />
             ) : (
-              <span className="size-2.5 shrink-0 rounded-[4px] border border-dashed border-muted-foreground" />
+              <span className="size-2.5 shrink-0 rounded-sm border border-dashed border-muted-foreground" />
             )}
             <h2 className="truncate text-sm font-medium">{lane.name}</h2>
-            <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+            <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted-foreground">
               {laneTasks.length}
             </span>
           </button>
@@ -322,10 +322,10 @@ function ProjectLane({
                 >
                   <header className="flex h-7 shrink-0 items-center gap-1.5 px-2.5">
                     <span className={cn('size-1.5 rounded-full', meta.dot)} />
-                    <h3 className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <h3 className="truncate text-2xs font-medium uppercase tracking-wide text-muted-foreground">
                       {label}
                     </h3>
-                    <span className="ml-auto text-[11px] tabular-nums text-muted-foreground">
+                    <span className="ml-auto text-2xs tabular-nums text-muted-foreground">
                       {columnTasks.length}
                     </span>
                   </header>
@@ -334,7 +334,7 @@ function ProjectLane({
                     {columnTasks.length === 0 && (
                       <p
                         className={cn(
-                          'rounded-md border border-dashed px-1 py-3 text-center text-[11px]',
+                          'rounded-md border border-dashed px-1 py-3 text-center text-2xs',
                           isDropColumn
                             ? 'border-ring/60 text-foreground'
                             : 'border-border/70 text-muted-foreground',

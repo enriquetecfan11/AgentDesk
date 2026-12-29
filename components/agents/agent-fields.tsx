@@ -76,7 +76,7 @@ export function AgentPlacementFields({
         <div className="flex items-center justify-between gap-3">
           <div>
             <Label htmlFor={`${idPrefix}-direct`}>Acceso directo (MCP/API)</Label>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-2xs text-muted-foreground">
               Sin él, el agente queda solo registrado y sus tokens no funcionan.
             </p>
           </div>

@@ -7,9 +7,29 @@ const config: Config = {
     './pages/**/*.{js,ts,jsx,tsx,mdx}',
     './components/**/*.{js,ts,jsx,tsx,mdx}',
     './app/**/*.{js,ts,jsx,tsx,mdx}',
+    // Status colours are declared as class names in lib/constants.ts.
+    './lib/**/*.{ts,tsx}',
   ],
   theme: {
     extend: {
+      // Sizes only, like the arbitrary values they replace: line height is inherited.
+      fontSize: {
+        '3xs': 'var(--text-3xs)',
+        '2xs': 'var(--text-2xs)',
+        ui: 'var(--text-ui)',
+      },
+      spacing: {
+        'control-sm': 'var(--control-sm)',
+        control: 'var(--control)',
+        'control-lg': 'var(--control-lg)',
+        'control-xl': 'var(--control-xl)',
+        'control-touch': 'var(--control-touch)',
+        gutter: 'var(--gutter)',
+        card: 'var(--card-pad)',
+      },
+      textColor: {
+        accent: { DEFAULT: 'hsl(var(--accent-text))', foreground: 'hsl(var(--accent-foreground))' },
+      },
       backgroundImage: {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
         'gradient-conic':

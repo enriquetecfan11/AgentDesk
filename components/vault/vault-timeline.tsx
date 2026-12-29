@@ -3,7 +3,7 @@
 import { Bot, FilePen, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { Loading } from '@/components/shared/states';
+import { ErrorState, Loading } from '@/components/shared/states';
 import { Timeline, type TimelineItem } from '@/components/notes/timeline';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api-client';
@@ -63,17 +63,17 @@ export function VaultTimeline({
       who: version.author === 'external' ? 'Cambio externo' : version.author,
       body: (
         <details>
-          <summary className="cursor-pointer text-[11px] text-muted-foreground">
+          <summary className="cursor-pointer text-2xs text-muted-foreground">
             Ver el texto
           </summary>
-          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2 text-[11px]">
+          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2 text-2xs">
             {version.content}
           </pre>
           {version.hash !== file.hash && (
             <Button
               size="sm"
               variant="ghost"
-              className="h-6 gap-1 px-1 text-[11px]"
+              className="h-6 gap-1 px-1 text-2xs"
               onClick={() => onRestore(version)}
             >
               <RotateCcw className="size-3" />
@@ -102,16 +102,14 @@ export function VaultTimeline({
   return (
     <>
       {failed && (
-        <p role="alert" className="text-destructive">
-          {failed}
-        </p>
+        <ErrorState variant="inline" message={failed} />
       )}
       {versions === null && !failed ? (
         <Loading />
       ) : (
         <Timeline items={items} />
       )}
-      <p className="border-t border-border pt-2 text-[11px] text-muted-foreground">
+      <p className="border-t border-border pt-2 text-2xs text-muted-foreground">
         Versiones guardadas y propuestas (con la fecha en que se hicieron, no la de la decisión).
         Los archivos de un vault no tienen comentarios ni historial de sincronización propio.
       </p>

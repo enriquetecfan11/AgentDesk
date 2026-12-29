@@ -252,7 +252,7 @@ export function NoteEditor({
                 <button
                   type="button"
                   onClick={crumb.onClick}
-                  className="max-w-32 truncate rounded px-1 hover:bg-muted hover:text-foreground"
+                  className="max-w-32 truncate rounded-sm px-1 hover:bg-muted hover:text-foreground"
                 >
                   {crumb.label}
                 </button>
@@ -293,7 +293,7 @@ export function NoteEditor({
           <Button
             variant="ghost"
             size="icon"
-            className="size-7"
+            className="size-control-sm"
             onClick={onToggleFavorite}
             aria-pressed={favorite}
             aria-label="Favorita"
@@ -307,7 +307,7 @@ export function NoteEditor({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-7"
+                className="size-control-sm"
                 aria-label="Más opciones de la nota"
                 title="Más opciones"
               >
@@ -357,7 +357,7 @@ export function NoteEditor({
           </p>
           <details>
             <summary className="cursor-pointer">Ver la versión del servidor</summary>
-            <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background p-2 text-[11px]">
+            <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background p-2 text-2xs">
               {detail.note.title}
               {'\n\n'}
               {detail.note.contentMd}
@@ -370,7 +370,7 @@ export function NoteEditor({
               action="Sobrescribir"
               onConfirm={() => void save(baseOf(detail))}
             >
-              <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={locked}>
+              <Button size="sm" variant="outline" className="h-control-sm text-2xs" disabled={locked}>
                 Guardar el mío
               </Button>
             </ConfirmButton>
@@ -380,7 +380,7 @@ export function NoteEditor({
               action="Descartar"
               onConfirm={adoptServer}
             >
-              <Button size="sm" variant="ghost" className="h-7 text-[11px]">
+              <Button size="sm" variant="ghost" className="h-control-sm text-2xs">
                 Usar el del servidor
               </Button>
             </ConfirmButton>
@@ -388,7 +388,7 @@ export function NoteEditor({
         </div>
       )}
       {stored && dirty && !conflict && (
-        <p className="border-b border-border px-3 py-1 text-[11px] text-muted-foreground">
+        <p className="border-b border-border px-3 py-1 text-2xs text-muted-foreground">
           Borrador sin guardar recuperado de este navegador.
         </p>
       )}

@@ -712,7 +712,7 @@ export function NotesWorkspace({
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Buscar notas…"
               aria-label="Buscar en título y contenido"
-              className="h-8 pl-7 text-xs"
+              className="h-control pl-7 text-xs"
             />
           </div>
           <FilterMenu
@@ -729,7 +729,7 @@ export function NotesWorkspace({
           >
             <Button
               size="icon"
-              className="size-8 shrink-0"
+              className="size-control shrink-0"
               aria-label="Nueva nota"
               title="Nueva nota (Ctrl Alt N)"
             >
@@ -779,14 +779,14 @@ export function NotesWorkspace({
       </div>
 
       <div className="flex items-center gap-1 border-y border-border px-1 py-0.5">
-        <span role="status" className="flex items-center gap-1 pl-2 text-[11px] text-muted-foreground">
+        <span role="status" className="flex items-center gap-1 pl-2 text-2xs text-muted-foreground">
           {listState === 'loading' && <Loader2 className="size-3 animate-spin" aria-label="Cargando" />}
           {page.total === 1 ? '1 nota' : `${page.total} notas`}
         </span>
         {filtering && (
           <button
             type="button"
-            className="rounded px-1 text-[11px] underline"
+            className="rounded-sm px-1 text-2xs underline"
             onClick={() => {
               setFilters({});
               setQuery('');
@@ -801,12 +801,12 @@ export function NotesWorkspace({
       </div>
 
       {listState === 'error' && (
-        <div role="alert" className="border-b border-border px-3 py-2 text-xs text-destructive">
-          No se pudo cargar la lista.{' '}
-          <button type="button" className="underline" onClick={() => void loadList()}>
-            Reintentar
-          </button>
-        </div>
+        <ErrorState
+          variant="compact"
+          className="border-b border-border"
+          message="No se pudo cargar la lista."
+          onRetry={() => void loadList()}
+        />
       )}
 
       <nav aria-label="Explorador de notas" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -830,7 +830,7 @@ export function NotesWorkspace({
               <Section id="explorer-unfiled" title="Sin carpeta">
                 {unfiled.length > 0 && list(unfiled, true)}
                 {unfiled.length === 0 && page.nextOffset === null && (
-                  <p className="px-2 text-[11px] text-muted-foreground">
+                  <p className="px-2 text-2xs text-muted-foreground">
                     {page.total === 0 ? emptyMessage : 'No hay notas sin carpeta.'}
                   </p>
                 )}
@@ -890,7 +890,7 @@ export function NotesWorkspace({
                       type="button"
                       onClick={() => closeTab(id)}
                       aria-label={`Cerrar ${title}`}
-                      className="grid size-5 shrink-0 place-items-center rounded hover:bg-muted focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                      className="grid size-5 shrink-0 place-items-center rounded-sm hover:bg-muted focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
                     >
                       <X className="size-3" />
                     </button>

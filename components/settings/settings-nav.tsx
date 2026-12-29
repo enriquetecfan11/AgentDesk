@@ -38,7 +38,7 @@ export function SettingsNav() {
       aria-label="Ajustes"
       className="shrink-0 border-b border-border md:w-48 md:border-b-0 md:border-r"
     >
-      <p className="hidden px-4 pb-2 pt-4 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:block">
+      <p className="hidden px-4 pb-2 pt-4 text-2xs font-medium uppercase tracking-wide text-muted-foreground md:block">
         Ajustes
       </p>
       <ul className="flex gap-0.5 overflow-x-auto p-2 md:flex-col md:pt-0">
@@ -51,7 +51,7 @@ export function SettingsNav() {
                 href={section.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex h-9 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] transition-colors md:h-8',
+                  'flex h-9 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-ui transition-colors md:h-8',
                   active
                     ? 'bg-muted font-medium text-foreground'
                     : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',

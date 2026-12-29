@@ -111,7 +111,7 @@ export function BoardCard({
           <button
             type="button"
             aria-label={`Mover «${task.title}»`}
-            className="mt-0.5 hidden shrink-0 cursor-grab touch-none rounded p-0.5 text-muted-foreground active:cursor-grabbing [@media(pointer:coarse)]:inline-flex"
+            className="mt-0.5 hidden shrink-0 cursor-grab touch-none rounded-sm p-0.5 text-muted-foreground active:cursor-grabbing [@media(pointer:coarse)]:inline-flex"
             {...touchDrag}
           >
             <GripVertical className="size-3.5" />
@@ -120,7 +120,7 @@ export function BoardCard({
           <button
             type="button"
             onClick={() => onOpen(task)}
-            className="line-clamp-2 min-w-0 flex-1 text-left text-[13px] leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="line-clamp-2 min-w-0 flex-1 text-left text-ui leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {task.title}
           </button>
@@ -145,10 +145,10 @@ export function BoardCard({
           (showProject && task.project) ||
           task.subtaskTotal > 0 ||
           task.labels.length > 0) && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-2xs text-muted-foreground">
             {leaseLive && (
               <span
-                className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-700 dark:text-amber-400"
+                className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-3xs text-amber-700 dark:text-amber-400"
                 title={`Lease de ${task.claimedByAgentName ?? 'un agente'} · ${formatLease(
                   task.leaseSecondsLeft ?? 0,
                 )} restantes`}
@@ -161,7 +161,7 @@ export function BoardCard({
             {showProject && task.project && (
               <span className="inline-flex min-w-0 items-center gap-1">
                 <span
-                  className="size-2 shrink-0 rounded-[3px]"
+                  className="size-2 shrink-0 rounded-sm"
                   style={{ background: task.project.color ?? 'hsl(var(--muted-foreground))' }}
                 />
                 <span className="max-w-28 truncate">{task.project.name}</span>
@@ -185,7 +185,7 @@ export function BoardCard({
             {visibleLabels.map((label) => (
               <span
                 key={label.id}
-                className="inline-flex max-w-full items-center gap-1 truncate rounded border border-border px-1 py-px text-[10px]"
+                className="inline-flex max-w-full items-center gap-1 truncate rounded-sm border border-border px-1 py-px text-3xs"
               >
                 <span
                   className="size-1.5 shrink-0 rounded-[2px]"
@@ -194,7 +194,7 @@ export function BoardCard({
                 <span className="truncate">{label.name}</span>
               </span>
             ))}
-            {hiddenLabels > 0 && <span className="text-[10px]">+{hiddenLabels}</span>}
+            {hiddenLabels > 0 && <span className="text-3xs">+{hiddenLabels}</span>}
 
             {task.subtaskTotal > 0 && (
               <span className="inline-flex items-center gap-1">

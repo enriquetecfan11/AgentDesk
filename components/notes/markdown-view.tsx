@@ -289,7 +289,7 @@ function InlineView({
 
     case 'code':
       return (
-        <code className="rounded border border-border bg-muted/60 px-1 py-0.5 font-mono text-[0.85em]">
+        <code className="rounded-sm border border-border bg-muted/60 px-1 py-0.5 font-mono text-[0.85em]">
           {node.value}
         </code>
       );

@@ -81,7 +81,7 @@ export function ProjectsView({ initialProjects }: { initialProjects: ProjectDTO[
             onChange={setStatus}
           />
         )}
-        <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setComposerOpen(true)}>
+        <Button size="sm" className="h-control gap-1.5 text-xs" onClick={() => setComposerOpen(true)}>
           <Plus className="size-3.5" />
           Nuevo proyecto
         </Button>
@@ -105,27 +105,27 @@ export function ProjectsView({ initialProjects }: { initialProjects: ProjectDTO[
                 className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
                 <span
-                  className="size-2.5 shrink-0 rounded-[4px]"
+                  className="size-2.5 shrink-0 rounded-sm"
                   style={{ background: project.color ?? 'hsl(var(--muted-foreground))' }}
                 />
                 {project.identifier && (
-                  <span className="hidden w-14 shrink-0 font-mono text-[11px] text-muted-foreground sm:block">
+                  <span className="hidden w-14 shrink-0 font-mono text-2xs text-muted-foreground sm:block">
                     {project.identifier}
                   </span>
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{project.name}</span>
                   {project.description && (
-                    <span className="block truncate text-[11px] text-muted-foreground">
+                    <span className="block truncate text-2xs text-muted-foreground">
                       {project.description}
                     </span>
                   )}
                 </span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">
+                <span className="shrink-0 text-2xs text-muted-foreground">
                   {PROJECT_STATUS_META[project.status].label}
                 </span>
                 {project.targetDate && (
-                  <span className="hidden shrink-0 text-[11px] text-muted-foreground md:block">
+                  <span className="hidden shrink-0 text-2xs text-muted-foreground md:block">
                     {formatDueLabel(project.targetDate)}
                   </span>
                 )}

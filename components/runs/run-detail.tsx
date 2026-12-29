@@ -146,7 +146,7 @@ export function RunDetailLive({
           <h1 className="break-words text-base font-semibold tracking-tight">
             {run.task?.title ?? 'Run sin tarea'}
           </h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground">
             <span className={cn('inline-flex items-center gap-1.5', meta.text)}>
               <span className={cn('size-2 rounded-full', meta.dot, live && 'animate-pulse')} aria-hidden />
               {meta.label}
@@ -170,7 +170,7 @@ export function RunDetailLive({
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 gap-1.5 px-2 text-[11px] text-muted-foreground"
+          className="h-control-sm gap-1.5 px-2 text-2xs text-muted-foreground"
           onClick={async () => {
             const ok = await copyText(run.id);
             setCopied(ok);
@@ -216,7 +216,7 @@ export function RunDetailLive({
         <>
           {run.error && (
             <AgentPanel title="Error">
-              <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] text-destructive">
+              <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-2xs text-destructive">
                 {run.error}
               </pre>
             </AgentPanel>
@@ -301,7 +301,7 @@ export function RunDetailLive({
 
           {run.output && (
             <AgentPanel title="Salida">
-              <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-relaxed">
+              <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-2xs leading-relaxed">
                 {run.output}
               </pre>
             </AgentPanel>
@@ -310,7 +310,7 @@ export function RunDetailLive({
           {run.input !== null && run.input !== undefined && (
             <details className="rounded-md border border-border bg-card">
               <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Entrada</summary>
-              <pre className="max-h-80 overflow-auto border-t border-border px-3 py-2 font-mono text-[11px] leading-relaxed">
+              <pre className="max-h-80 overflow-auto border-t border-border px-3 py-2 font-mono text-2xs leading-relaxed">
                 {JSON.stringify(run.input, null, 2)}
               </pre>
             </details>
@@ -331,7 +331,7 @@ export function RunDetailLive({
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
+      <dt className="text-2xs text-muted-foreground">{label}</dt>
       <dd className="truncate">{children}</dd>
     </div>
   );

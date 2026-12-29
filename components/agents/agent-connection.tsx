@@ -99,12 +99,12 @@ export function AgentConnection({
                   <div className={cn('min-w-0 flex-1', !live && 'opacity-60')}>
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-xs font-medium">{token.name}</span>
-                      <code className="font-mono text-[11px] text-muted-foreground">
+                      <code className="font-mono text-2xs text-muted-foreground">
                         {token.tokenPrefix}…
                       </code>
                       <span
                         className={cn(
-                          'rounded-full border px-1.5 text-[10px]',
+                          'rounded-full border px-1.5 text-3xs',
                           live
                             ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
                             : 'border-border text-muted-foreground',
@@ -113,7 +113,7 @@ export function AgentConnection({
                         {revoked ? 'Revocado' : live ? 'Activo' : 'Caducado'}
                       </span>
                     </p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    <p className="mt-0.5 text-2xs text-muted-foreground">
                       {[
                         token.lastUsedAt
                           ? `Último uso ${formatRelative(token.lastUsedAt)}`
@@ -127,7 +127,7 @@ export function AgentConnection({
                               : `Caducó ${formatRelative(token.expiresAt)}`,
                       ].join(' · ')}
                     </p>
-                    <details className="mt-1 text-[11px] text-muted-foreground">
+                    <details className="mt-1 text-2xs text-muted-foreground">
                       <summary className="cursor-pointer">
                         {token.scopes.length === 1 ? '1 scope' : `${token.scopes.length} scopes`}
                       </summary>
@@ -135,7 +135,7 @@ export function AgentConnection({
                         {token.scopes.map((scope) => (
                           <li
                             key={scope}
-                            className="rounded border border-border px-1 py-0.5 font-mono text-[10px]"
+                            className="rounded-sm border border-border px-1 py-0.5 font-mono text-3xs"
                             title={scopeLabel(scope)}
                           >
                             {scope}
@@ -148,7 +148,7 @@ export function AgentConnection({
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-8 px-2 text-[11px] text-muted-foreground hover:text-destructive"
+                      className="h-control px-2 text-2xs text-muted-foreground hover:text-destructive"
                       disabled={busyId === token.id}
                       onClick={() => void revokeToken(token)}
                     >
@@ -211,12 +211,12 @@ function Step({
 }) {
   return (
     <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2.5 gap-y-2">
-      <span className="flex size-5 items-center justify-center rounded-full border border-border text-[10px] font-medium text-muted-foreground">
+      <span className="flex size-5 items-center justify-center rounded-full border border-border text-3xs font-medium text-muted-foreground">
         {number}
       </span>
       <div>
         <h3 className="text-xs font-medium">{title}</h3>
-        <p className="text-[11px] text-muted-foreground">{text}</p>
+        <p className="text-2xs text-muted-foreground">{text}</p>
       </div>
       <div className="col-span-2 min-w-0 sm:col-start-2 sm:col-span-1">{children}</div>
     </li>

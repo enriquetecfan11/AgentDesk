@@ -4,6 +4,7 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { EmptyState } from '@/components/shared/states';
 import { ConfirmButton } from '@/components/notes/confirm-button';
 import { FilterSelect } from '@/components/notes/filter-select';
 import { Button } from '@/components/ui/button';
@@ -143,7 +144,7 @@ export function OrganizationDialog({
               key={value}
               size="sm"
               variant={kind === value ? 'secondary' : 'ghost'}
-              className="h-7 text-xs"
+              className="h-control-sm text-xs"
               onClick={() => {
                 setKind(value);
                 setForm(EMPTY);
@@ -155,7 +156,7 @@ export function OrganizationDialog({
         </div>
 
         {items.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Todavía no hay {KINDS[kind].label.toLowerCase()}.</p>
+          <EmptyState variant="inline" title={<>Todavía no hay {KINDS[kind].label.toLowerCase()}.</>} />
         ) : (
           <ul className="max-h-48 overflow-y-auto">
             {items.map((item) => (
@@ -164,7 +165,7 @@ export function OrganizationDialog({
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="size-7"
+                  className="size-control-sm"
                   aria-label={`Editar ${item.label}`}
                   onClick={() => void edit(item.id)}
                 >
@@ -181,7 +182,7 @@ export function OrganizationDialog({
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="size-7 text-muted-foreground hover:text-destructive"
+                    className="size-control-sm text-muted-foreground hover:text-destructive"
                     aria-label={`Eliminar ${item.label}`}
                   >
                     <Trash2 className="size-3.5" />
@@ -200,7 +201,7 @@ export function OrganizationDialog({
             placeholder="Nombre"
             aria-label="Nombre"
             required
-            className="h-8 text-xs"
+            className="h-control text-xs"
           />
           {kind === 'folders' && (
             <FilterSelect
@@ -219,7 +220,7 @@ export function OrganizationDialog({
               onChange={(event) => patch({ aliases: event.target.value })}
               placeholder="Alias separados por comas"
               aria-label="Alias"
-              className="h-8 text-xs"
+              className="h-control text-xs"
             />
           )}
           {kind === 'templates' && (

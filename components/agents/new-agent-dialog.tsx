@@ -133,7 +133,7 @@ export function NewAgentDialog({
                     onChange={(event) => setCapabilities(event.target.value)}
                     placeholder="revisar CVEs, escribir informes"
                   />
-                  <p className="text-[11px] text-muted-foreground">Separadas por comas.</p>
+                  <p className="text-2xs text-muted-foreground">Separadas por comas.</p>
                 </div>
               </div>
             </details>

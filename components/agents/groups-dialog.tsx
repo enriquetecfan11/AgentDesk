@@ -70,7 +70,7 @@ export function GroupsDialog({
       <Button
         size="sm"
         variant="outline"
-        className="h-8 gap-1.5 text-xs"
+        className="h-control gap-1.5 text-xs"
         onClick={() => setOpen(true)}
       >
         <FolderCog className="size-3.5" />
@@ -158,26 +158,26 @@ function GroupRow({
           onChange={(event) => setName(event.target.value)}
           aria-label={`Nombre del grupo ${group.name}`}
           maxLength={60}
-          className="h-8 min-w-0 text-xs"
+          className="h-control min-w-0 text-xs"
         />
         <span
-          className="w-8 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground"
+          className="w-8 shrink-0 text-right text-2xs tabular-nums text-muted-foreground"
           title="Agentes en el grupo"
         >
           {members}
         </span>
         {changed && (
-          <Button type="submit" size="icon" variant="ghost" className="size-8 shrink-0" disabled={busy} aria-label="Guardar nombre">
+          <Button type="submit" size="icon" variant="ghost" className="size-control shrink-0" disabled={busy} aria-label="Guardar nombre">
             <Check className="size-4" />
           </Button>
         )}
-        <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" disabled={busy || !onUp} onClick={onUp} aria-label={`Subir ${group.name}`}>
+        <Button type="button" size="icon" variant="ghost" className="size-control shrink-0" disabled={busy || !onUp} onClick={onUp} aria-label={`Subir ${group.name}`}>
           <ArrowUp className="size-4" />
         </Button>
-        <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" disabled={busy || !onDown} onClick={onDown} aria-label={`Bajar ${group.name}`}>
+        <Button type="button" size="icon" variant="ghost" className="size-control shrink-0" disabled={busy || !onDown} onClick={onDown} aria-label={`Bajar ${group.name}`}>
           <ArrowDown className="size-4" />
         </Button>
-        <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" disabled={busy} onClick={onDelete} aria-label={`Eliminar ${group.name}`}>
+        <Button type="button" size="icon" variant="ghost" className="size-control shrink-0" disabled={busy} onClick={onDelete} aria-label={`Eliminar ${group.name}`}>
           <Trash2 className="size-4" />
         </Button>
       </form>

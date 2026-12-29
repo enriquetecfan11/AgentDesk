@@ -38,7 +38,7 @@ import { openCommandPalette } from '@/lib/events';
 import { cn } from '@/lib/utils';
 
 const ITEM = cn(
-  'relative flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] transition-colors',
+  'relative flex h-8 items-center gap-1.5 rounded-md px-2.5 text-ui transition-colors',
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
 );
 const IDLE = 'text-sidebar-foreground hover:bg-sidebar-active/70 hover:text-white';
@@ -62,7 +62,7 @@ export function CountBadge({ count, className }: { count: number; className?: st
   return (
     <span
       className={cn(
-        'shrink-0 rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-accent-foreground',
+        'shrink-0 rounded-full bg-accent px-1.5 text-3xs font-semibold leading-4 text-accent-foreground',
         className,
       )}
     >
@@ -124,7 +124,7 @@ export function TopNav({
         className="flex shrink-0 items-center gap-2 rounded-md px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:mr-3"
         aria-label="AgentDesk, ir a Inicio"
       >
-        <span className="grid size-6 place-items-center rounded bg-accent text-[11px] font-bold text-accent-foreground">
+        <span className="grid size-6 place-items-center rounded-sm bg-accent text-2xs font-bold text-accent-foreground">
           AD
         </span>
         <span className="hidden text-sm font-semibold tracking-tight text-white lg:inline">
@@ -211,7 +211,7 @@ export function TopNav({
         >
           <Search className="size-4 shrink-0 lg:size-3.5" />
           <span className="hidden text-xs lg:inline">Buscar o ejecutar…</span>
-          <kbd className="ml-auto hidden rounded border border-white/10 px-1 font-mono text-[10px] lg:inline">
+          <kbd className="ml-auto hidden rounded-sm border border-white/10 px-1 font-mono text-3xs lg:inline">
             ⌘K
           </kbd>
         </button>

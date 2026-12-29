@@ -81,7 +81,7 @@ export function CreateMenu() {
         <DropdownMenuTrigger asChild>
           <Button
             size="sm"
-            className="h-8 w-9 gap-1.5 bg-accent px-0 text-accent-foreground hover:bg-accent/90 xl:w-auto xl:px-3"
+            className="h-control w-9 gap-1.5 bg-accent px-0 text-accent-foreground hover:bg-accent/90 xl:w-auto xl:px-3"
             aria-label="Crear"
             title="Crear"
           >

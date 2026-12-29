@@ -3,6 +3,7 @@
 import Script from 'next/script';
 import { useTheme } from 'next-themes';
 import { useEffect, useRef, useState } from 'react';
+import { Loading } from '@/components/shared/states';
 
 type SwaggerInstance = { destroy?: () => void };
 type SwaggerWindow = Window & {
@@ -46,7 +47,7 @@ export function ApiReference() {
         onReady={() => setReady(true)}
         onError={() => setFailed(true)}
       />
-      {!ready && !failed && <p className="p-6" role="status">Cargando documentación…</p>}
+      {!ready && !failed && <Loading className="p-6" label="Cargando documentación…" />}
       {failed && <p className="p-6" role="alert">No se ha podido cargar la documentación. Puedes consultar el <a className="underline" href="/api/openapi.json">OpenAPI JSON</a>.</p>}
       <div ref={element} className={`api-docs ${resolvedTheme === 'dark' ? 'api-docs-dark' : ''}`} />
     </>

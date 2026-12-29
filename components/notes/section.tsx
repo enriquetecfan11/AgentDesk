@@ -30,7 +30,7 @@ export function Section({
           aria-expanded={open}
           aria-controls={panel}
           onClick={() => setOpen(!open)}
-          className="flex w-full items-center gap-1 rounded-md px-1 py-1 text-left text-[11px] font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground"
+          className="flex w-full items-center gap-1 rounded-md px-1 py-1 text-left text-2xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground"
         >
           <ChevronRight
             className={cn('size-3 transition-transform', open && 'rotate-90')}

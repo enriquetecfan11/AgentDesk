@@ -95,7 +95,7 @@ export function ApprovalsWorkspace({
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0">
             <h1 className="text-base font-semibold tracking-tight">Aprobaciones</h1>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-2xs text-muted-foreground">
               {pendingCount === 0
                 ? 'Nada esperando tu decisión'
                 : `${pendingCount} esperando tu decisión`}
@@ -131,7 +131,7 @@ export function ApprovalsWorkspace({
               router.replace(url({ agentId: value === ALL ? undefined : value, id: null }))
             }
           >
-            <SelectTrigger className="h-9 w-full text-xs sm:ml-auto sm:h-8 sm:w-48" aria-label="Filtrar por agente">
+            <SelectTrigger className="h-control-lg w-full text-xs sm:ml-auto sm:h-control sm:w-48" aria-label="Filtrar por agente">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -187,7 +187,7 @@ export function ApprovalsWorkspace({
                         <span className="sr-only">Riesgo {risk.label}.</span>
                         <span className="min-w-0 flex-1 truncate text-sm">{approval.title}</span>
                       </span>
-                      <span className="mt-0.5 flex items-center gap-2 pl-4 text-[11px] text-muted-foreground">
+                      <span className="mt-0.5 flex items-center gap-2 pl-4 text-2xs text-muted-foreground">
                         <span className={cn('shrink-0', meta.text)}>{meta.label}</span>
                         <span className="min-w-0 flex-1 truncate">
                           {approval.agent?.name ?? '—'} · {approval.tool}

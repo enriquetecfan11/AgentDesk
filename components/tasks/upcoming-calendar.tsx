@@ -67,7 +67,7 @@ export function UpcomingCalendar({
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 px-2 text-xs"
+            className="h-control-sm px-2 text-xs"
             onClick={() => {
               setMonth(startOfMonth(new Date()));
               onSelectDay(today);
@@ -78,7 +78,7 @@ export function UpcomingCalendar({
           <Button
             variant="ghost"
             size="icon"
-            className="size-7"
+            className="size-control-sm"
             onClick={() => setMonth((current) => addMonths(current, -1))}
             aria-label="Mes anterior"
           >
@@ -87,7 +87,7 @@ export function UpcomingCalendar({
           <Button
             variant="ghost"
             size="icon"
-            className="size-7"
+            className="size-control-sm"
             onClick={() => setMonth((current) => addMonths(current, 1))}
             aria-label="Mes siguiente"
           >
@@ -98,7 +98,7 @@ export function UpcomingCalendar({
 
       <div className="grid grid-cols-7 gap-px">
         {WEEKDAYS.map((label) => (
-          <div key={label} className="pb-1 text-center text-[11px] text-muted-foreground">
+          <div key={label} className="pb-1 text-center text-2xs text-muted-foreground">
             {label}
           </div>
         ))}
@@ -118,7 +118,7 @@ export function UpcomingCalendar({
               aria-pressed={isSelected}
               aria-label={`${day.toLocaleDateString('es-ES', { dateStyle: 'full' })}, ${count} tareas`}
               className={cn(
-                'relative grid h-9 place-items-center rounded-md text-[11px] tabular-nums transition-colors sm:h-8',
+                'relative grid h-9 place-items-center rounded-md text-2xs tabular-nums transition-colors sm:h-8',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 inMonth ? 'text-foreground' : 'text-muted-foreground/50',
                 isSelected

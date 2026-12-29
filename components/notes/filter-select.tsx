@@ -28,13 +28,13 @@ export function FilterSelect({
 }) {
   return (
     <label className="block space-y-1">
-      <span className="text-[11px] text-muted-foreground">{label}</span>
+      <span className="text-2xs text-muted-foreground">{label}</span>
       <Select
         disabled={disabled}
         value={value || NONE}
         onValueChange={(next) => onChange(next === NONE ? null : next)}
       >
-        <SelectTrigger className="h-8 w-full text-xs" aria-label={label}>
+        <SelectTrigger className="h-control w-full text-xs" aria-label={label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

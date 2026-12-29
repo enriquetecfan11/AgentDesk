@@ -129,7 +129,7 @@ export function NewTokenDialog({
       <Button
         size="sm"
         variant="outline"
-        className="h-8 gap-1.5 text-xs"
+        className="h-control gap-1.5 text-xs"
         onClick={() => {
           setScopes(defaults);
           setRoute(initialRoute);
@@ -176,7 +176,7 @@ export function NewTokenDialog({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-6 px-2 text-[11px] text-muted-foreground"
+                      className="h-6 px-2 text-2xs text-muted-foreground"
                       onClick={() => setScopes(scopes.length === available.length ? [] : available)}
                     >
                       {scopes.length === available.length ? 'Quitar todos' : 'Seleccionar todos'}
@@ -191,7 +191,7 @@ export function NewTokenDialog({
                       .filter((group) => group.scopes.length > 0)
                       .map((group) => (
                       <fieldset key={group.area} className="rounded-md border border-border p-2">
-                        <legend className="px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                        <legend className="px-1 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
                           {group.label}
                         </legend>
                         <div className="space-y-1.5">
@@ -208,7 +208,7 @@ export function NewTokenDialog({
                                 className="text-xs font-normal leading-tight"
                               >
                                 {scopeLabel(scope)}
-                                <span className="ml-1 font-mono text-[10px] text-muted-foreground">
+                                <span className="ml-1 font-mono text-3xs text-muted-foreground">
                                   {scope}
                                 </span>
                               </Label>
@@ -219,7 +219,7 @@ export function NewTokenDialog({
                     ))}
                   </div>
 
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-2xs text-muted-foreground">
                     Escribir implica leer: <code className="font-mono">tasks:write</code> ya incluye
                     <code className="font-mono"> tasks:read</code>.
                   </p>
@@ -254,7 +254,7 @@ export function NewTokenDialog({
                 <code className="font-mono break-all">{secret}</code>
               </pre>
 
-              <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-[11px] text-amber-700 dark:text-amber-400">
+              <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-2xs text-amber-700 dark:text-amber-400">
                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
                 <p>
                   Se guarda solo su hash, así que no hay forma de recuperarlo. Colócalo en el

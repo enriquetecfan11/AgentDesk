@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
-import { Loading } from '@/components/shared/states';
+import { EmptyState, ErrorState, Loading } from '@/components/shared/states';
 import { Section } from '@/components/notes/section';
 import { Button } from '@/components/ui/button';
 import {
@@ -89,7 +89,7 @@ export function CollectionMenu({
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 shrink-0"
+          className="size-control shrink-0"
           aria-label="Organizar, importar y exportar"
           title="Organizar, importar y exportar"
         >
@@ -144,7 +144,7 @@ export function QuickAccess({
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <span
         className={cn(
-          'text-[11px] tabular-nums text-muted-foreground',
+          'text-2xs tabular-nums text-muted-foreground',
           highlight && 'rounded-full bg-accent px-1.5 text-accent-foreground',
         )}
       >
@@ -237,7 +237,7 @@ export function FolderNotes({
   return (
     <Section id="explorer-folders" title="Carpetas">
       {folders.length === 0 ? (
-        <p className="px-1 text-[11px] text-muted-foreground">Sin carpetas todavía.</p>
+        <EmptyState variant="inline" className="px-1 text-2xs" title="Sin carpetas todavía." />
       ) : (
         <ul>{branch(null, 0)}</ul>
       )}
@@ -289,21 +289,21 @@ function OwnNotes({
   }, [load, version]);
 
   if (failed) {
-    return <p className="px-2 text-[11px] text-destructive">No se pudieron cargar las notas.</p>;
+    return <ErrorState variant="inline" className="px-2 text-2xs" message="No se pudieron cargar las notas." />;
   }
-  if (!data) return <Loading className="px-2 text-[11px]" />;
+  if (!data) return <Loading className="px-2 text-2xs" />;
 
   return (
     <>
       {data.notes.length > 0 && renderNotes(data.notes)}
       {data.notes.length === 0 && !data.more && (
-        <p className="px-2 py-0.5 text-[11px] text-muted-foreground">Sin notas propias.</p>
+        <EmptyState variant="inline" className="px-2 py-0.5 text-2xs" title="Sin notas propias." />
       )}
       {data.more && (
         <Button
           variant="ghost"
           size="sm"
-          className="h-6 w-full text-[11px]"
+          className="h-6 w-full text-2xs"
           onClick={() => setPages(pages + 1)}
         >
           Buscar más en esta carpeta

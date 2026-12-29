@@ -176,11 +176,11 @@ export function ReviewBar({
         </p>
 
         <div className="ml-auto flex flex-wrap items-center gap-1">
-          <span className="text-[11px] text-muted-foreground" aria-hidden>
+          <span className="text-2xs text-muted-foreground" aria-hidden>
             Destino
           </span>
           <Select value={destination} onValueChange={(next) => setChosen(next as Destination)}>
-            <SelectTrigger className="h-7 w-40 text-[11px]" aria-label="Destino">
+            <SelectTrigger className="h-control-sm w-40 text-2xs" aria-label="Destino">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -214,7 +214,7 @@ export function ReviewBar({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-7 text-muted-foreground"
+                  className="size-control-sm text-muted-foreground"
                   disabled={off}
                   aria-label="Más acciones de revisión"
                   title="Más acciones"
@@ -234,20 +234,20 @@ export function ReviewBar({
         </div>
       </div>
 
-      {why && <p className="text-[11px] text-muted-foreground">{why}</p>}
+      {why && <p className="text-2xs text-muted-foreground">{why}</p>}
       {pendingReview && note.authorType === 'agent' && (
-        <p className="text-[11px] text-muted-foreground">Esperando tu revisión.</p>
+        <p className="text-2xs text-muted-foreground">Esperando tu revisión.</p>
       )}
       {requested && (
-        <p className="line-clamp-2 text-[11px] text-muted-foreground" title={requested.body}>
+        <p className="line-clamp-2 text-2xs text-muted-foreground" title={requested.body}>
           Cambios pedidos por {requested.userName}: {requested.body}
         </p>
       )}
       {(archived || discarded) && !why && (
-        <p className="text-[11px] text-muted-foreground">Restáurala para editarla.</p>
+        <p className="text-2xs text-muted-foreground">Restáurala para editarla.</p>
       )}
       {dirty && (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-2xs text-muted-foreground">
           Las decisiones se toman sobre el texto guardado.
         </p>
       )}
@@ -318,7 +318,7 @@ function Location({
 }) {
   const { sync, pending, setDialog } = controller;
 
-  if (!sync) return <p className="mt-1 text-[11px] text-muted-foreground">Comprobando ubicación…</p>;
+  if (!sync) return <p className="mt-1 text-2xs text-muted-foreground">Comprobando ubicación…</p>;
 
   const { link } = sync;
   const last = sync.jobs[0];
@@ -369,14 +369,14 @@ function Location({
           </Fact>
         )}
       </Facts>
-      {link?.message && <p className="text-[11px] text-warning">{link.message}</p>}
+      {link?.message && <p className="text-2xs text-warning">{link.message}</p>}
       {failed && (
-        <p className="text-[11px] text-destructive">
+        <p className="text-2xs text-destructive">
           Falló la última operación{last.error ? `: ${last.error}` : '.'}
         </p>
       )}
       {pending && !sync.workerOnline && (
-        <p className="text-[11px] text-warning">El worker no responde.</p>
+        <p className="text-2xs text-warning">El worker no responde.</p>
       )}
       {link?.externalHash && sync.enabled && (
         <Button size="sm" className={cn(REVIEW_BUTTON, 'mt-1')} onClick={() => setDialog('compare')}>

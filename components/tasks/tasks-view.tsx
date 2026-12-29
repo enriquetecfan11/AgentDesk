@@ -214,7 +214,7 @@ export function TasksView({
             value={sort}
             onValueChange={(value) => setSort(value as (typeof SORTS)[number]['value'])}
           >
-            <SelectTrigger className="h-9 w-auto gap-1.5 text-xs sm:h-8" aria-label="Ordenar por">
+            <SelectTrigger className="h-control-lg w-auto gap-1.5 text-xs sm:h-control" aria-label="Ordenar por">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -240,7 +240,7 @@ export function TasksView({
 
           <Button
             size="sm"
-            className="ml-auto h-9 gap-1.5 whitespace-nowrap sm:h-8"
+            className="ml-auto h-control-lg gap-1.5 whitespace-nowrap sm:h-control"
             onClick={() => setComposerOpen(true)}
           >
             <Plus className="size-4" />

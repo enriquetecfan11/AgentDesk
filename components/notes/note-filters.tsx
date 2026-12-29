@@ -66,13 +66,13 @@ export function FilterMenu({
         <Button
           variant="ghost"
           size="icon"
-          className="relative size-8 shrink-0"
+          className="relative size-control shrink-0"
           aria-label={active ? `Filtros (${active} activos)` : 'Filtros'}
           title="Filtros"
         >
           <ListFilter className="size-4" />
           {active > 0 && (
-            <span className="absolute -right-0.5 -top-0.5 rounded-full bg-accent px-1 text-[10px] leading-4 text-accent-foreground">
+            <span className="absolute -right-0.5 -top-0.5 rounded-full bg-accent px-1 text-3xs leading-4 text-accent-foreground">
               {active}
             </span>
           )}
@@ -160,7 +160,7 @@ export function FilterMenu({
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 px-2 text-[11px]"
+          className="h-control-sm px-2 text-2xs"
           disabled={active === 0}
           onClick={() => onChange({})}
         >

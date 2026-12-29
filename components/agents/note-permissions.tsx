@@ -43,7 +43,7 @@ export function NotePermissions({
     <section className="space-y-2 rounded-md border border-border bg-card p-3">
       <div>
         <h2 className="text-sm font-medium">Permisos de notas</h2>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-2xs text-muted-foreground">
           Lo máximo que puede hacer cualquier token de este agente. Al quitar un permiso también se
           quita de sus tokens.
         </p>
@@ -66,14 +66,14 @@ export function NotePermissions({
             />
             <Label htmlFor={`permission-${scope}`} className="text-xs font-normal leading-tight">
               {scopeLabel(scope)}
-              <span className="ml-1 font-mono text-[10px] text-muted-foreground">{scope}</span>
+              <span className="ml-1 font-mono text-3xs text-muted-foreground">{scope}</span>
             </Label>
           </div>
         ))}
       </div>
 
       {changed && (
-        <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={busy} onClick={() => void save()}>
+        <Button size="sm" className="h-control gap-1.5 text-xs" disabled={busy} onClick={() => void save()}>
           {busy && <Loader2 className="size-3.5 animate-spin" />}
           Guardar permisos
         </Button>

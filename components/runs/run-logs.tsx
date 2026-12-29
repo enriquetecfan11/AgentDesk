@@ -1,8 +1,9 @@
 'use client';
 
-import { Loader2, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { EmptyState, Loading } from '@/components/shared/states';
 import { Segmented } from '@/components/shared/segmented';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -53,7 +54,7 @@ export function RunLogs({
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Buscar en los logs…"
             aria-label="Buscar en los logs"
-            className="h-8 pl-7 text-xs"
+            className="h-control pl-7 text-xs"
           />
         </div>
         <Segmented
@@ -75,7 +76,7 @@ export function RunLogs({
             checked={follow}
             onCheckedChange={(checked) => setFollow(checked === true)}
           />
-          <Label htmlFor="follow-logs" className="text-[11px] font-normal text-muted-foreground">
+          <Label htmlFor="follow-logs" className="text-2xs font-normal text-muted-foreground">
             Seguir
           </Label>
         </div>
@@ -83,22 +84,18 @@ export function RunLogs({
 
       <div ref={list} className="max-h-[60vh] overflow-y-auto bg-muted/20 px-3 py-2">
         {shown.length === 0 ? (
-          <p className="py-6 text-center text-xs text-muted-foreground">
-            {logs.length > 0 ? (
-              'Ninguna línea coincide.'
-            ) : live ? (
-              <span className="inline-flex items-center gap-1.5">
-                <Loader2 className="size-3.5 animate-spin" />
-                Esperando las primeras líneas…
-              </span>
-            ) : (
-              'Este run no dejó logs.'
-            )}
-          </p>
+          logs.length === 0 && live ? (
+            <Loading variant="panel" label="Esperando las primeras líneas…" />
+          ) : (
+            <EmptyState
+              variant="panel"
+              title={logs.length > 0 ? 'Ninguna línea coincide.' : 'Este run no dejó logs.'}
+            />
+          )
         ) : (
           <ol className="space-y-0.5">
             {shown.map((log) => (
-              <li key={log.id} className="flex items-baseline gap-2 text-[11px] leading-relaxed">
+              <li key={log.id} className="flex items-baseline gap-2 text-2xs leading-relaxed">
                 <time dateTime={log.createdAt} className="shrink-0 font-mono text-muted-foreground/70">
                   {log.createdAt.slice(11, 19)}
                 </time>
@@ -114,7 +111,7 @@ export function RunLogs({
         )}
       </div>
 
-      <p className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
+      <p className="border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">
         {shown.length} de {logs.length} líneas · horas en UTC
         {total > logs.length && ` · el run tiene ${total}; aquí se cargan las primeras`}
       </p>

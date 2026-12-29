@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-import { Loading } from '@/components/shared/states';
+import { EmptyState, Loading } from '@/components/shared/states';
 import { ConfirmButton } from '@/components/notes/confirm-button';
 import type { NoteSyncController } from '@/components/notes/use-note-sync';
 import { Button } from '@/components/ui/button';
@@ -41,7 +41,7 @@ export function NoteSync({ controller }: { controller: NoteSyncController }) {
       {link?.syncedHash && (
         <details>
           <summary className="cursor-pointer text-muted-foreground">Detalles técnicos</summary>
-          <p className="mt-1 break-all font-mono text-[11px] text-muted-foreground">
+          <p className="mt-1 break-all font-mono text-2xs text-muted-foreground">
             SHA-256 {link.syncedHash}
           </p>
         </details>
@@ -49,11 +49,11 @@ export function NoteSync({ controller }: { controller: NoteSyncController }) {
       <div className="flex flex-wrap gap-1">
         {link ? (
           <>
-            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => void send({ action: 'sync' })}>
+            <Button size="sm" variant="outline" className="h-control-sm text-xs" onClick={() => void send({ action: 'sync' })}>
               Sincronizar
             </Button>
             {link.externalHash && (
-              <Button size="sm" className="h-7 text-xs" onClick={() => setDialog('compare')}>
+              <Button size="sm" className="h-control-sm text-xs" onClick={() => setDialog('compare')}>
                 Resolver conflicto
               </Button>
             )}
@@ -63,13 +63,13 @@ export function NoteSync({ controller }: { controller: NoteSyncController }) {
               action="Desvincular"
               onConfirm={() => void unlink()}
             >
-              <Button size="sm" variant="ghost" className="h-7 text-xs">
+              <Button size="sm" variant="ghost" className="h-control-sm text-xs">
                 Desvincular
               </Button>
             </ConfirmButton>
           </>
         ) : (
-          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setDialog('link')}>
+          <Button size="sm" variant="outline" className="h-control-sm text-xs" onClick={() => setDialog('link')}>
             Vincular archivo
           </Button>
         )}
@@ -288,7 +288,7 @@ export function FilePicker({
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Buscar por ruta"
           aria-label="Buscar archivo"
-          className="h-8"
+          className="h-control"
         />
       </div>
       <ul className="max-h-64 divide-y divide-border overflow-y-auto text-xs">
@@ -300,7 +300,7 @@ export function FilePicker({
             </Button>
           </li>
         ))}
-        {files.length === 0 && <li className="py-2 text-muted-foreground">Sin resultados.</li>}
+        {files.length === 0 && <li><EmptyState variant="inline" className="py-2" title="Sin resultados." /></li>}
       </ul>
     </div>
   );

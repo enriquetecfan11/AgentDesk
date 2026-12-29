@@ -130,7 +130,7 @@ export function ProjectMenu({
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 shrink-0 text-muted-foreground"
+          className="size-control shrink-0 text-muted-foreground"
           aria-label={`Acciones de ${project.name}`}
         >
           <MoreHorizontal className="size-4" />

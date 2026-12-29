@@ -72,7 +72,7 @@ export function AgentActivity({
                         {delegation.instructions}
                       </p>
                     )}
-                    <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                    <p className="mt-0.5 flex flex-wrap items-center gap-2 text-2xs text-muted-foreground">
                       <span className={meta.text}>{meta.label}</span>
                       {delegation.task && (
                         <Link
@@ -91,7 +91,7 @@ export function AgentActivity({
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-7 gap-1 px-2 text-[11px]"
+                        className="h-control-sm gap-1 px-2 text-2xs"
                         disabled={busyId === delegation.id}
                         onClick={() => void review(delegation, 'approve')}
                       >
@@ -101,7 +101,7 @@ export function AgentActivity({
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 gap-1 px-2 text-[11px] text-muted-foreground"
+                        className="h-control-sm gap-1 px-2 text-2xs text-muted-foreground"
                         disabled={busyId === delegation.id}
                         onClick={() => void review(delegation, 'cancel')}
                       >
@@ -115,7 +115,7 @@ export function AgentActivity({
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-7 px-2 text-[11px] text-muted-foreground"
+                      className="h-control-sm px-2 text-2xs text-muted-foreground"
                       disabled={busyId === delegation.id}
                       onClick={() => void review(delegation, 'cancel')}
                     >
@@ -135,7 +135,7 @@ export function AgentActivity({
         action={
           <Link
             href={`/approvals?agentId=${agent.id}&estado=all`}
-            className="text-[11px] text-muted-foreground hover:text-foreground"
+            className="text-2xs text-muted-foreground hover:text-foreground"
           >
             Ver todas
           </Link>
@@ -154,7 +154,7 @@ export function AgentActivity({
         action={
           <Link
             href={`/runs?agentId=${agent.id}`}
-            className="text-[11px] text-muted-foreground hover:text-foreground"
+            className="text-2xs text-muted-foreground hover:text-foreground"
           >
             Ver todos
           </Link>
@@ -185,11 +185,11 @@ export function RunList({ runs }: { runs: RunDTO[] }) {
               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                 {run.task?.title ?? run.id.slice(0, 8)}
               </span>
-              <span className="shrink-0 text-[11px] text-muted-foreground">
+              <span className="shrink-0 text-2xs text-muted-foreground">
                 {run.durationMs !== null ? `${(run.durationMs / 1000).toFixed(1)} s` : ''}
                 {run.logCount > 0 && ` · ${run.logCount} logs`}
               </span>
-              <span className="shrink-0 text-[11px] text-muted-foreground">
+              <span className="shrink-0 text-2xs text-muted-foreground">
                 {formatTimestamp(run.createdAt)}
               </span>
             </Link>

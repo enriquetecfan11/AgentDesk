@@ -110,7 +110,7 @@ export function TaskRow({
         <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
           {task.labels.length > 0 && (
             <span
-              className="hidden items-center gap-1 text-[11px] text-muted-foreground sm:inline-flex"
+              className="hidden items-center gap-1 text-2xs text-muted-foreground sm:inline-flex"
               title={task.labels.map((label) => label.name).join(', ')}
             >
               {task.labels.slice(0, 3).map((label) => (
@@ -138,7 +138,7 @@ export function TaskRow({
               title={task.project.name}
             >
               <span
-                className="size-2 shrink-0 rounded-[3px]"
+                className="size-2 shrink-0 rounded-sm"
                 style={{ background: task.project.color ?? 'hsl(var(--muted-foreground))' }}
               />
               <span className="max-w-40 truncate">{task.project.name}</span>

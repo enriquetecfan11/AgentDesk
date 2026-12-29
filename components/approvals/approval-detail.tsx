@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
+import { EmptyState } from '@/components/shared/states';
 import { formatCountdown } from '@/components/approvals/countdown';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -114,7 +115,7 @@ export function ApprovalDetail({
           </button>
 
           <header className="space-y-1.5">
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs">
               <span className={cn('inline-flex items-center gap-1.5', statusMeta.text)}>
                 <span className={cn('size-1.5 rounded-full', statusMeta.dot)} aria-hidden />
                 {statusMeta.label}
@@ -196,11 +197,11 @@ export function ApprovalDetail({
           )}
 
           <section className="space-y-1.5">
-            <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            <h3 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
               Lo que te está pidiendo, tal cual
             </h3>
             <Arguments payload={approval.payload} />
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-2xs text-muted-foreground">
               AgentDesk es la puerta, no el ejecutor: lo aprobado lo ejecuta el agente. La única
               excepción es una delegación propuesta, que se crea al aprobarla.
             </p>
@@ -211,7 +212,7 @@ export function ApprovalDetail({
 
           {approval.payloadEdited && (
             <section className="space-y-1.5">
-              <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <h3 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
                 Argumentos con los que se aprobó
               </h3>
               <Arguments payload={approval.payloadEdited} />
@@ -232,9 +233,9 @@ export function ApprovalDetail({
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 spellCheck={false}
-                className="min-h-48 font-mono text-[11px]"
+                className="min-h-48 font-mono text-2xs"
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-2xs text-muted-foreground">
                 Lo que escribas aquí es lo que recibirá el agente. Lo que pidió se conserva arriba.
               </p>
             </section>
@@ -257,7 +258,7 @@ export function ApprovalDetail({
               className="min-h-14 text-xs"
             />
             <div className="flex flex-wrap items-center gap-2">
-              <p className="mr-auto text-[11px] text-muted-foreground">
+              <p className="mr-auto text-2xs text-muted-foreground">
                 {formatCountdown(approval.secondsLeft)}. Si caduca cuenta como rechazada.
               </p>
               <Button
@@ -308,19 +309,19 @@ export function ApprovalDetail({
 function Arguments({ payload }: { payload: Record<string, unknown> }) {
   const entries = Object.entries(payload);
   if (entries.length === 0) {
-    return <p className="text-xs text-muted-foreground">Sin argumentos.</p>;
+    return <EmptyState variant="inline" title="Sin argumentos." />;
   }
 
   return (
     <dl className="divide-y divide-border overflow-hidden rounded-lg border border-border">
       {entries.map(([key, value]) => (
         <div key={key} className="grid gap-1 px-3 py-2 text-xs sm:grid-cols-[10rem_minmax(0,1fr)]">
-          <dt className="break-all font-mono text-[11px] text-muted-foreground">{key}</dt>
+          <dt className="break-all font-mono text-2xs text-muted-foreground">{key}</dt>
           <dd className="max-h-64 overflow-auto whitespace-pre-wrap break-words">
             {typeof value === 'string' && value !== '' ? (
               value
             ) : (
-              <code className="font-mono text-[11px]">{JSON.stringify(value, null, 2)}</code>
+              <code className="font-mono text-2xs">{JSON.stringify(value, null, 2)}</code>
             )}
           </dd>
         </div>
@@ -332,7 +333,7 @@ function Arguments({ payload }: { payload: Record<string, unknown> }) {
 function Fold({ title, children }: { title: string; children: ReactNode }) {
   return (
     <details className="group">
-      <summary className="flex cursor-pointer list-none items-center gap-1 rounded-md py-1 text-[11px] text-muted-foreground hover:text-foreground">
+      <summary className="flex cursor-pointer list-none items-center gap-1 rounded-md py-1 text-2xs text-muted-foreground hover:text-foreground">
         <ChevronRight className="size-3 transition-transform group-open:rotate-90" aria-hidden />
         {title}
       </summary>
@@ -343,7 +344,7 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
 
 function Json({ value }: { value: string }) {
   return (
-    <pre className="max-h-64 overflow-auto rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-[11px] leading-relaxed">
+    <pre className="max-h-64 overflow-auto rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-2xs leading-relaxed">
       {value}
     </pre>
   );
@@ -352,7 +353,7 @@ function Json({ value }: { value: string }) {
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
+      <dt className="text-2xs text-muted-foreground">{label}</dt>
       <dd className="break-words">{children}</dd>
     </div>
   );

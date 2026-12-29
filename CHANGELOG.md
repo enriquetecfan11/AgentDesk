@@ -21,6 +21,8 @@ Aplica las migraciones `0012_note_favorites` y `0013_vault_index` (solo añaden 
 - Pulido visual: estados vacíos, de carga y de error comunes (con pantallas de carga, error y
   «no encontrado»), resaltado neutro en botones y menús, botones de borrado en rojo, colores de
   estado más legibles, controles nativos acordes al tema y correcciones en móvil.
+- Sistema de diseño (`docs/DESIGN-SYSTEM.md`): tokens de tipografía, espaciado, alturas y radios,
+  estados comunes con variantes compactas y azul de texto con contraste AA.
 - **Ajustes** rediseñado: menú lateral y secciones independientes (General, Apariencia, Obsidian,
   Webhooks, Integraciones e Instalación). Obsidian se divide en Configuración, Reglas,
   Sincronización e Historial, con estado de guardado visible.

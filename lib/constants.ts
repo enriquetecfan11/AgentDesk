@@ -95,7 +95,7 @@ export const TASK_PRIORITY_META: Record<
   { label: string; dot: string; text: string }
 > = {
   urgent: { label: 'Urgente', dot: 'bg-red-500', text: 'text-red-600 dark:text-red-400' },
-  high: { label: 'Alta', dot: 'bg-orange-500', text: 'text-orange-600 dark:text-orange-400' },
+  high: { label: 'Alta', dot: 'bg-orange-500', text: 'text-orange-700 dark:text-orange-400' },
   normal: { label: 'Normal', dot: 'bg-blue-500', text: 'text-blue-600 dark:text-blue-400' },
   low: { label: 'Baja', dot: 'bg-zinc-400', text: 'text-zinc-500' },
   none: { label: 'Sin prioridad', dot: 'bg-transparent', text: 'text-muted-foreground' },
@@ -242,7 +242,7 @@ export const TASK_AUTONOMY_META: Record<
     label: 'Solo propone',
     hint: 'Puede leer, comentar y proponer. Cualquier cambio pasa por ti.',
     dot: 'bg-sky-500',
-    text: 'text-sky-600 dark:text-sky-400',
+    text: 'text-sky-700 dark:text-sky-400',
   },
   do_with_approval: {
     label: 'Trabaja y pide permiso',

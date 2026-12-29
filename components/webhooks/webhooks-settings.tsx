@@ -179,7 +179,7 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
           disabled={toggling}
         />
 
-        <span className={cn('text-[11px]', webhook.active ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')}>
+        <span className={cn('text-2xs', webhook.active ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')}>
           {toggling ? 'guardando…' : webhook.active ? 'activo' : 'en pausa'}
         </span>
 
@@ -187,7 +187,7 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
           <Button
             size="sm"
             variant="outline"
-            className="h-7 gap-1.5 px-2 text-xs"
+            className="h-control-sm gap-1.5 px-2 text-xs"
             onClick={() => void runTest()}
             disabled={testing}
           >
@@ -199,7 +199,7 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
             webhook={webhook}
             onSaved={() => router.refresh()}
             trigger={
-              <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2 text-xs">
+              <Button size="sm" variant="outline" className="h-control-sm gap-1.5 px-2 text-xs">
                 <Pencil className="size-3.5" />
                 Editar
               </Button>
@@ -209,7 +209,7 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
           <Button
             size="sm"
             variant="ghost"
-            className="size-7 p-0 text-muted-foreground hover:text-destructive"
+            className="size-control-sm p-0 text-muted-foreground hover:text-destructive"
             onClick={() => setConfirmingDelete(true)}
             disabled={busy}
             aria-label={`Eliminar ${webhook.name}`}
@@ -219,7 +219,7 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
         </div>
       </div>
 
-      <p className="truncate font-mono text-[11px] text-muted-foreground" title={webhook.url}>
+      <p className="truncate font-mono text-2xs text-muted-foreground" title={webhook.url}>
         {webhook.url}
       </p>
 
@@ -227,17 +227,17 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
         {webhook.events.map((event) => (
           <li
             key={event}
-            className="rounded-full border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground"
+            className="rounded-full border border-border px-1.5 py-0.5 text-2xs text-muted-foreground"
           >
             {event === '*' ? 'todos los eventos' : webhookEventLabel(event)}
             {isWebhookEvent(event) && event !== webhookEventLabel(event) && (
-              <span className="ml-1 font-mono text-[10px] opacity-70">{event}</span>
+              <span className="ml-1 font-mono text-3xs opacity-70">{event}</span>
             )}
           </li>
         ))}
       </ul>
 
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-2xs text-muted-foreground">
         {webhook.deliveryCount === 0 ? (
           'Sin entregas todavía.'
         ) : (
@@ -397,7 +397,7 @@ export function WebhookDialog({
       }}
     >
       {trigger ?? (
-        <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2 text-xs" onClick={() => setOpen(true)}>
+        <Button size="sm" variant="outline" className="h-control-sm gap-1.5 px-2 text-xs" onClick={() => setOpen(true)}>
           <Plus className="size-3.5" />
           Nuevo webhook
         </Button>
@@ -422,7 +422,7 @@ export function WebhookDialog({
                 <code className="font-mono break-all">{secret}</code>
               </pre>
 
-              <p className="flex items-start gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-[11px] text-amber-700 dark:text-amber-400">
+              <p className="flex items-start gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-2xs text-amber-700 dark:text-amber-400">
                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
                 El receptor debe comparar su propia firma con la cabecera{' '}
                 <code className="font-mono">X-AgentDesk-Signature</code>. El secreto no viaja en
@@ -471,7 +471,7 @@ export function WebhookDialog({
                   placeholder="http://192.168.1.50:5678/webhook/agentdesk"
                   className="font-mono text-xs"
                 />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-2xs text-muted-foreground">
                   Debe ser alcanzable <em>desde este servidor</em>. El contenedor llega a tu máquina
                   en <code className="font-mono">host.docker.internal</code>; a otro equipo de la LAN,
                   por su IP.
@@ -490,7 +490,7 @@ export function WebhookDialog({
                   />
                   <Label htmlFor="webhook-event-all" className="text-xs font-normal leading-tight">
                     Todos los eventos
-                    <span className="ml-1 font-mono text-[10px] text-muted-foreground">*</span>
+                    <span className="ml-1 font-mono text-3xs text-muted-foreground">*</span>
                   </Label>
                 </div>
 
@@ -509,10 +509,10 @@ export function WebhookDialog({
                         className="text-xs font-normal leading-tight"
                       >
                         {event.label}
-                        <span className="ml-1 font-mono text-[10px] text-muted-foreground">
+                        <span className="ml-1 font-mono text-3xs text-muted-foreground">
                           {event.name}
                         </span>
-                        <span className="block text-[11px] font-normal text-muted-foreground">
+                        <span className="block text-2xs font-normal text-muted-foreground">
                           {event.description}
                         </span>
                       </Label>
@@ -534,7 +534,7 @@ export function WebhookDialog({
                         />
                         <Label
                           htmlFor={`webhook-pattern-${pattern}`}
-                          className="font-mono text-[11px] font-normal"
+                          className="font-mono text-2xs font-normal"
                         >
                           {pattern}
                         </Label>
@@ -583,7 +583,7 @@ function CopySecretButton({ secret }: { secret: string }) {
     <Button
       size="sm"
       variant="outline"
-      className="h-7 shrink-0 gap-1.5 px-2 text-xs"
+      className="h-control-sm shrink-0 gap-1.5 px-2 text-xs"
       onClick={async () => {
         const ok = await copyText(secret);
         setCopied(ok);

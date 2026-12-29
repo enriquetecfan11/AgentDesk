@@ -108,7 +108,7 @@ export function TaskRowActionBar({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-7 text-muted-foreground"
+                  className="size-control-sm text-muted-foreground"
                   aria-label={`Mover "${task.title}" a un proyecto`}
                   title="Proyecto"
                 >
@@ -127,7 +127,7 @@ export function TaskRowActionBar({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-7 text-muted-foreground"
+                  className="size-control-sm text-muted-foreground"
                   aria-label={`Prioridad de "${task.title}"`}
                   title="Prioridad"
                 >
@@ -147,7 +147,7 @@ export function TaskRowActionBar({
           <Button
             variant="ghost"
             size="icon"
-            className="size-8 text-muted-foreground"
+            className="size-control text-muted-foreground"
             aria-label={`Acciones de "${task.title}"`}
           >
             <MoreHorizontal className="size-4" />
@@ -247,7 +247,7 @@ function QuickDate({
     <Button
       variant="ghost"
       size="sm"
-      className="h-7 px-1.5 text-[11px] text-muted-foreground"
+      className="h-control-sm px-1.5 text-2xs text-muted-foreground"
       onClick={onClick}
       aria-label={`Poner "${task.title}" para ${label.toLowerCase()}`}
     >

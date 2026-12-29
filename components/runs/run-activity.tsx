@@ -39,7 +39,7 @@ export function RunActivity({
 
   for (const approval of approvals) {
     const link = (
-      <Link href={`/approvals?id=${approval.id}`} className="text-[11px] underline underline-offset-2">
+      <Link href={`/approvals?id=${approval.id}`} className="text-2xs underline underline-offset-2">
         Abrir aprobación
       </Link>
     );

@@ -120,7 +120,7 @@ function CaptureForm({ onDone }: { onDone: () => void }) {
             aria-pressed={mode === item.id}
             onClick={() => setMode(item.id)}
             className={cn(
-              'flex h-8 flex-1 items-center justify-center gap-1.5 rounded px-1 text-[11px] transition-colors',
+              'flex h-8 flex-1 items-center justify-center gap-1.5 rounded-sm px-1 text-2xs transition-colors',
               mode === item.id ? 'bg-muted font-medium' : 'text-muted-foreground hover:bg-muted/60',
             )}
           >
@@ -167,7 +167,7 @@ function CaptureForm({ onDone }: { onDone: () => void }) {
               )}
             </dl>
           ) : (
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
+            <p className="text-2xs leading-relaxed text-muted-foreground">
               Se entienden fechas («mañana», «el viernes», «15/02»), horas («10:00»),{' '}
               <code className="font-mono">p1</code>–<code className="font-mono">p4</code>,{' '}
               <code className="font-mono">#proyecto</code>,{' '}
@@ -186,14 +186,14 @@ function CaptureForm({ onDone }: { onDone: () => void }) {
 
       <div className="flex items-center justify-end gap-2">
         {mode === 'task' && (
-          <span className="mr-auto hidden items-center gap-1 text-[11px] text-muted-foreground sm:inline-flex">
+          <span className="mr-auto hidden items-center gap-1 text-2xs text-muted-foreground sm:inline-flex">
             <CornerDownLeft className="size-3.5" />
             Intro para guardar · Mayús+Intro salta de línea
           </span>
         )}
         <Button
           size="sm"
-          className="h-8 gap-1.5 text-xs"
+          className="h-control gap-1.5 text-xs"
           disabled={busy || (mode === 'task' && !text)}
           onClick={() => void submit()}
         >

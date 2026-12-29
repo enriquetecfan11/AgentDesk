@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
-import { ErrorState, Loading } from '@/components/shared/states';
+import { EmptyState, ErrorState, Loading } from '@/components/shared/states';
 import { ConfirmButton } from '@/components/notes/confirm-button';
 import { FilterSelect } from '@/components/notes/filter-select';
 import { FilePicker } from '@/components/notes/note-sync';
@@ -216,7 +216,7 @@ export function ObsidianSettings({ organization }: { organization: NoteOrganizat
               <Button
                 size="sm"
                 variant="outline"
-                className="h-8 text-xs"
+                className="h-control text-xs"
                 disabled={!settings.enabled}
                 onClick={() =>
                   void run(() => api.post('/api/obsidian/jobs', { type: 'scan' }), 'Revisión en cola')
@@ -250,7 +250,7 @@ export function ObsidianSettings({ organization }: { organization: NoteOrganizat
                 </li>
               ))}
               {data.issues.length === 0 && (
-                <li className="px-4 py-3 text-muted-foreground">No hay notas pendientes.</li>
+                <li><EmptyState variant="inline" className="px-4 py-3" title="No hay notas pendientes." /></li>
               )}
             </ul>
           </SettingsCard>
@@ -295,7 +295,7 @@ export function ObsidianSettings({ organization }: { organization: NoteOrganizat
               </li>
             ))}
             {data.jobs.length + data.log.length === 0 && (
-              <li className="px-4 py-3 text-muted-foreground">Todavía no hay actividad.</li>
+              <li><EmptyState variant="inline" className="px-4 py-3" title="Todavía no hay actividad." /></li>
             )}
           </ul>
         </SettingsCard>,
@@ -378,7 +378,7 @@ function FoldersForm({ settings, run }: { settings: ObsidianOverviewDTO['setting
               type="button"
               size="sm"
               variant="ghost"
-              className="h-8 text-xs"
+              className="h-control text-xs"
               disabled={status === 'saving'}
               onClick={() => {
                 setDraft(null);
@@ -388,7 +388,7 @@ function FoldersForm({ settings, run }: { settings: ObsidianOverviewDTO['setting
               Descartar
             </Button>
           )}
-          <Button type="submit" size="sm" className="h-8 text-xs" disabled={!dirty || status === 'saving'}>
+          <Button type="submit" size="sm" className="h-control text-xs" disabled={!dirty || status === 'saving'}>
             Guardar cambios
           </Button>
         </div>
@@ -458,9 +458,9 @@ function Field({
         {...props}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-8 text-xs"
+        className="h-control text-xs"
       />
-      {hint && <span className="block text-[11px] text-muted-foreground">{hint}</span>}
+      {hint && <span className="block text-2xs text-muted-foreground">{hint}</span>}
     </label>
   );
 }
@@ -505,7 +505,7 @@ function Rules({
                   key={direction}
                   variant="ghost"
                   size="icon"
-                  className="size-8 shrink-0"
+                  className="size-control shrink-0"
                   disabled={index === (direction === 'up' ? 0 : rules.length - 1)}
                   aria-label={direction === 'up' ? 'Subir' : 'Bajar'}
                   onClick={() =>
@@ -523,14 +523,14 @@ function Rules({
                   void run(() => api.del(`/api/obsidian/rules/${rule.id}`), 'Regla eliminada')
                 }
               >
-                <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label="Eliminar regla">
+                <Button variant="ghost" size="icon" className="size-control shrink-0" aria-label="Eliminar regla">
                   <Trash2 className="size-3.5" />
                 </Button>
               </ConfirmButton>
             </li>
           ))}
           {rules.length === 0 && (
-            <li className="px-4 py-3 text-muted-foreground">Sin reglas: se usa la carpeta por defecto.</li>
+            <li><EmptyState variant="inline" className="px-4 py-3" title="Sin reglas: se usa la carpeta por defecto." /></li>
           )}
         </ol>
       </SettingsCard>
@@ -579,14 +579,14 @@ function RuleForm({
       <SettingsCard title="Nueva regla">
         <div className="grid gap-3 p-4 sm:grid-cols-2">
           <div className="space-y-1 sm:col-span-2">
-            <span className="block text-[11px] text-muted-foreground">Vault</span>
+            <span className="block text-2xs text-muted-foreground">Vault</span>
             <div role="group" aria-label="Vault" className="flex gap-1">
               {(['main', 'discarded'] as const).map((id) => (
                 <Button
                   key={id}
                   type="button"
                   size="sm"
-                  className="h-8 text-xs"
+                  className="h-control text-xs"
                   variant={vault === id ? 'secondary' : 'ghost'}
                   aria-pressed={vault === id}
                   onClick={() => setVault(id)}
@@ -618,17 +618,17 @@ function RuleForm({
             onChange={setTagId}
           />
           <label className="block space-y-1">
-            <span className="text-[11px] text-muted-foreground">Carpeta de destino en el vault</span>
+            <span className="text-2xs text-muted-foreground">Carpeta de destino en el vault</span>
             <Input
               value={directory}
               onChange={(event) => setDirectory(event.target.value)}
               placeholder="(raíz)"
-              className="h-8 text-xs"
+              className="h-control text-xs"
             />
           </label>
         </div>
         <div className="flex justify-end border-t border-border px-4 py-2.5">
-          <Button type="submit" size="sm" className="h-8 text-xs" disabled={busy}>
+          <Button type="submit" size="sm" className="h-control text-xs" disabled={busy}>
             {busy ? 'Guardando…' : 'Añadir regla'}
           </Button>
         </div>

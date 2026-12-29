@@ -84,7 +84,7 @@ export function RunsWorkspace({
       <header className="mb-3 flex flex-wrap items-center gap-2">
         <div className="min-w-0">
           <h1 className="text-base font-semibold tracking-tight">Runs</h1>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             {runs.length === 0 ? 'Sin ejecuciones' : `${filtered.length} de ${runs.length}`}
             {runs.length >= 200 && ' · las 200 más recientes'}
           </p>
@@ -106,7 +106,7 @@ export function RunsWorkspace({
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Buscar por tarea, agente, salida, error o id…"
               aria-label="Buscar runs"
-              className="h-9 pl-7 text-xs sm:h-8"
+              className="h-control-lg pl-7 text-xs sm:h-control"
             />
           </div>
           <Select
@@ -115,7 +115,7 @@ export function RunsWorkspace({
               router.replace(url({ agentId: value === ALL ? undefined : value }))
             }
           >
-            <SelectTrigger className="h-9 w-full text-xs sm:h-8 sm:w-48" aria-label="Filtrar por agente">
+            <SelectTrigger className="h-control-lg w-full text-xs sm:h-control sm:w-48" aria-label="Filtrar por agente">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -163,7 +163,7 @@ export function RunsWorkspace({
           <div
             aria-hidden
             className={cn(
-              'hidden gap-x-3 border-b border-border bg-muted/40 px-3 py-1.5 text-[10px] uppercase tracking-wide text-muted-foreground md:grid',
+              'hidden gap-x-3 border-b border-border bg-muted/40 px-3 py-1.5 text-3xs uppercase tracking-wide text-muted-foreground md:grid',
               COLUMNS,
             )}
           >
@@ -183,7 +183,7 @@ export function RunsWorkspace({
                   <Link
                     href={`/runs/${run.id}`}
                     className={cn(
-                      'flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2 text-[11px] text-muted-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:grid',
+                      'flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2 text-2xs text-muted-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:grid',
                       COLUMNS,
                     )}
                   >

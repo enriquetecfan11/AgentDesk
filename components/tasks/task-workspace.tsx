@@ -109,12 +109,12 @@ export function TaskWorkspace({
           <header className="mb-3 flex items-center gap-2">
             <div className="min-w-0 flex-1">
               <h1 className="text-base font-semibold tracking-tight">{title}</h1>
-              <p className="text-[11px] text-muted-foreground">{summarize(tasks, grouping)}</p>
+              <p className="text-2xs text-muted-foreground">{summarize(tasks, grouping)}</p>
             </div>
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={openCapture}>
+            <Button variant="outline" size="sm" className="h-control gap-1.5 text-xs" onClick={openCapture}>
               <Zap className="size-3.5" />
               Capturar
-              <kbd className="hidden rounded bg-muted px-1 font-mono text-[10px] text-muted-foreground sm:inline">
+              <kbd className="hidden rounded-sm bg-muted px-1 font-mono text-3xs text-muted-foreground sm:inline">
                 C
               </kbd>
             </Button>

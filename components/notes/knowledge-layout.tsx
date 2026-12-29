@@ -91,7 +91,7 @@ export function AsideToggle({ open, onClick }: { open: boolean; onClick: () => v
     <Button
       variant={open ? 'secondary' : 'ghost'}
       size="icon"
-      className="size-7"
+      className="size-control-sm"
       onClick={onClick}
       aria-pressed={open}
       aria-label="Propiedades, actividad y enlaces"
@@ -108,7 +108,7 @@ export function ExplorerButton({ onClick }: { onClick: () => void }) {
     <Button
       variant="ghost"
       size="icon"
-      className="size-7 shrink-0 lg:hidden"
+      className="size-control-sm shrink-0 lg:hidden"
       onClick={onClick}
       aria-label="Explorador"
       title="Explorador"
@@ -141,7 +141,7 @@ export function SourceSwitcher({
         {SOURCES.map((source) => {
           const active = source.id === current;
           const className = cn(
-            'block w-full truncate rounded px-1.5 py-1 text-center text-[11px] transition-colors',
+            'block w-full truncate rounded-sm px-1.5 py-1 text-center text-2xs transition-colors',
             active ? 'bg-muted font-medium' : 'text-muted-foreground hover:bg-muted/60',
           );
           const { id } = source;

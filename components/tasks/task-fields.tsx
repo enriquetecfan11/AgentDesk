@@ -3,6 +3,7 @@
 import { Check, Plus, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { EmptyState } from '@/components/shared/states';
 import { PriorityIcon, StatusIcon } from '@/components/tasks/task-icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,7 +41,7 @@ export function StatusSelect({
 }) {
   return (
     <Select value={value} onValueChange={(next) => onChange(next as TaskStatusValue)}>
-      <SelectTrigger className={cn('h-8 gap-2 text-xs', className)} aria-label="Estado">
+      <SelectTrigger className={cn('h-control gap-2 text-xs', className)} aria-label="Estado">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -68,7 +69,7 @@ export function PrioritySelect({
 }) {
   return (
     <Select value={value} onValueChange={(next) => onChange(next as TaskPriorityValue)}>
-      <SelectTrigger className={cn('h-8 gap-2 text-xs', className)} aria-label="Prioridad">
+      <SelectTrigger className={cn('h-control gap-2 text-xs', className)} aria-label="Prioridad">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -101,7 +102,7 @@ export function ProjectSelect({
       value={value ?? NONE}
       onValueChange={(next) => onChange(next === NONE ? null : next)}
     >
-      <SelectTrigger className={cn('h-8 gap-2 text-xs', className)} aria-label="Proyecto">
+      <SelectTrigger className={cn('h-control gap-2 text-xs', className)} aria-label="Proyecto">
         <SelectValue placeholder="Sin proyecto" />
       </SelectTrigger>
       <SelectContent>
@@ -112,7 +113,7 @@ export function ProjectSelect({
           <SelectItem key={project.id} value={project.id} className="text-xs">
             <span className="flex items-center gap-2">
               <span
-                className="size-2 rounded-[3px]"
+                className="size-2 rounded-sm"
                 style={{ background: project.color ?? 'hsl(var(--muted-foreground))' }}
               />
               {project.name}
@@ -141,7 +142,7 @@ export function DueDateField({
         onChange={(event) =>
           onChange({ dueDate: event.target.value || null, dueTime: time })
         }
-        className="h-8 w-36 text-xs"
+        className="h-control w-36 text-xs"
         aria-label="Fecha límite"
       />
       <Input
@@ -150,7 +151,7 @@ export function DueDateField({
         onChange={(event) =>
           onChange({ dueDate: date, dueTime: event.target.value || null })
         }
-        className="h-8 w-24 text-xs"
+        className="h-control w-24 text-xs"
         aria-label="Hora límite"
         disabled={!date}
       />
@@ -158,7 +159,7 @@ export function DueDateField({
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 text-muted-foreground"
+          className="size-control text-muted-foreground"
           onClick={() => onChange({ dueDate: null, dueTime: null })}
           aria-label="Quitar fecha"
         >
@@ -194,16 +195,16 @@ export function LabelPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={cn('h-8 gap-1.5 text-xs', className)}>
+        <Button variant="outline" size="sm" className={cn('h-control gap-1.5 text-xs', className)}>
           Etiquetas
           {selectedIds.length > 0 && (
-            <span className="rounded bg-muted px-1 tabular-nums">{selectedIds.length}</span>
+            <span className="rounded-sm bg-muted px-1 tabular-nums">{selectedIds.length}</span>
           )}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-60 p-2">
         {labels.length === 0 && (
-          <p className="px-2 py-1.5 text-xs text-muted-foreground">No hay etiquetas todavía.</p>
+          <EmptyState variant="inline" className="px-2 py-1.5" title="No hay etiquetas todavía." />
         )}
 
         <ul className="max-h-56 space-y-0.5 overflow-y-auto">
@@ -212,7 +213,7 @@ export function LabelPicker({
               <button
                 type="button"
                 onClick={() => toggle(label.id)}
-                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span
                   className="size-2.5 rounded-full"
@@ -241,10 +242,10 @@ export function LabelPicker({
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               placeholder="Nueva etiqueta"
-              className="h-7 text-xs"
+              className="h-control-sm text-xs"
               aria-label="Nombre de la nueva etiqueta"
             />
-            <Button type="submit" size="icon" variant="ghost" className="size-7" aria-label="Añadir etiqueta">
+            <Button type="submit" size="icon" variant="ghost" className="size-control-sm" aria-label="Añadir etiqueta">
               <Plus className="size-3.5" />
             </Button>
           </form>
@@ -288,7 +289,7 @@ export function RecurrenceField({
 
   return (
     <Select value={value ?? NONE} onValueChange={(next) => onChange(next === NONE ? null : next)}>
-      <SelectTrigger className="h-8 gap-2 text-xs" aria-label="Repetición">
+      <SelectTrigger className="h-control gap-2 text-xs" aria-label="Repetición">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -321,7 +322,7 @@ export function AutonomySelect({
 }) {
   return (
     <Select value={value} onValueChange={(next) => onChange(next as TaskAutonomyValue)}>
-      <SelectTrigger className={cn('h-8 gap-2 text-xs', className)} aria-label="Autonomía">
+      <SelectTrigger className={cn('h-control gap-2 text-xs', className)} aria-label="Autonomía">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

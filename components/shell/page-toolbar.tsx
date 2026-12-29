@@ -23,7 +23,7 @@ export function PageToolbar({
   return (
     <div
       className={cn(
-        'flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2.5',
+        'flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-gutter py-2.5',
         className,
       )}
     >
@@ -53,7 +53,7 @@ export function ToolbarSearch({
   return (
     <div className={cn('relative w-full min-w-0 sm:w-auto sm:flex-1 sm:max-w-sm', className)}>
       <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-      <Input className="h-9 pl-8 text-sm sm:h-8" {...props} />
+      <Input className="h-control-lg pl-8 text-sm sm:h-control" {...props} />
     </div>
   );
 }

@@ -36,7 +36,7 @@ export function ThemeToggle({ className }: { className?: string }) {
         <Button
           variant="ghost"
           size="icon"
-          className={cn('size-11 text-muted-foreground md:size-9', className)}
+          className={cn('size-control-touch text-muted-foreground md:size-control-lg', className)}
           aria-label="Cambiar tema"
           title="Cambiar tema"
         >

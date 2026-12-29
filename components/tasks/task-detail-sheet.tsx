@@ -21,6 +21,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import { EmptyState } from '@/components/shared/states';
 import {
   AutonomySelect,
   DueDateField,
@@ -366,7 +367,7 @@ export function TaskDetailSheet({
   const content = task && (
     <>
               <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background/95 px-4 backdrop-blur md:px-5">
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5 text-2xs text-muted-foreground">
                     <StatusIcon status={task.status} />
                     <span className={cn('truncate', statusMeta?.text)}>
                       {statusMeta?.label}
@@ -374,7 +375,7 @@ export function TaskDetailSheet({
                     <span aria-hidden className="shrink-0">
                       ·
                     </span>
-                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide">
+                    <span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 font-mono text-3xs uppercase tracking-wide">
                       {task.id.slice(0, 8)}
                     </span>
                     {task.project && (
@@ -396,7 +397,7 @@ export function TaskDetailSheet({
 
                   <div className="flex shrink-0 items-center gap-0.5">
                     <span
-                      className="flex items-center gap-1 text-[11px] text-muted-foreground"
+                      className="flex items-center gap-1 text-2xs text-muted-foreground"
                       aria-live="polite"
                     >
                       {saving ? (
@@ -414,7 +415,7 @@ export function TaskDetailSheet({
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="size-8 text-muted-foreground"
+                          className="size-control text-muted-foreground"
                           aria-label="Más acciones de la tarea"
                         >
                           <MoreHorizontal className="size-4" />
@@ -439,7 +440,7 @@ export function TaskDetailSheet({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="size-8 text-muted-foreground"
+                      className="size-control text-muted-foreground"
                       onClick={() => void requestClose()}
                       aria-label="Cerrar"
                     >
@@ -477,7 +478,7 @@ export function TaskDetailSheet({
                 </div>
 
                 <section className="border-y border-border bg-muted/20 px-4 py-3 md:px-5">
-                  <h2 className="mb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <h2 className="mb-2 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
                     Propiedades
                   </h2>
 
@@ -529,7 +530,7 @@ export function TaskDetailSheet({
                     type="button"
                     onClick={() => setMoreOpen((open) => !open)}
                     aria-expanded={moreOpen}
-                    className="mt-2.5 flex items-center gap-1 rounded text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="mt-2.5 flex items-center gap-1 rounded-sm text-2xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <ChevronRight
                       className={cn('size-3 transition-transform', moreOpen && 'rotate-90')}
@@ -554,7 +555,7 @@ export function TaskDetailSheet({
                             void patchTask({ autonomy: value })
                           }
                         />
-                        <span className="w-full text-[11px] leading-snug text-muted-foreground">
+                        <span className="w-full text-2xs leading-snug text-muted-foreground">
                           {TASK_AUTONOMY_META[task.autonomy].hint}
                         </span>
                       </Property>
@@ -565,7 +566,7 @@ export function TaskDetailSheet({
                 </section>
 
                 <section className="px-4 py-4 md:px-5">
-                  <h2 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <h2 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
                     Descripción
                   </h2>
                   <Textarea
@@ -582,14 +583,14 @@ export function TaskDetailSheet({
 
                 <section className="border-t border-border px-4 py-4 md:px-5">
                   <div className="flex items-center gap-2">
-                    <h2 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <h2 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
                       Subtareas
                     </h2>
                     {loadingDetails && (
                       <Loader2 className="size-3 animate-spin text-muted-foreground" />
                     )}
                     {subtasks.length > 0 && (
-                      <span className="ml-auto text-[11px] tabular-nums text-muted-foreground">
+                      <span className="ml-auto text-2xs tabular-nums text-muted-foreground">
                         {doneSubtasks}/{subtasks.length}
                       </span>
                     )}
@@ -613,7 +614,7 @@ export function TaskDetailSheet({
                         <button
                           type="button"
                           onClick={() => void toggleSubtask(subtask)}
-                          className="grid size-7 shrink-0 place-items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="grid size-7 shrink-0 place-items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           aria-label={
                             subtask.status === 'done'
                               ? `Marcar "${subtask.title}" como pendiente`
@@ -649,7 +650,7 @@ export function TaskDetailSheet({
                       value={draftSubtask}
                       onChange={(event) => setDraftSubtask(event.target.value)}
                       placeholder="Añadir subtarea"
-                      className="h-8 border-0 px-0 text-sm shadow-none focus-visible:ring-0"
+                      className="h-control border-0 px-0 text-sm shadow-none focus-visible:ring-0"
                       aria-label="Nueva subtarea"
                     />
                   </form>
@@ -659,7 +660,7 @@ export function TaskDetailSheet({
 
                 <section className="border-t border-border px-4 py-4 md:px-5">
                   <div className="flex items-center gap-2">
-                    <h2 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <h2 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
                       Actividad
                     </h2>
                     {loadingDetails && (
@@ -668,9 +669,7 @@ export function TaskDetailSheet({
                   </div>
 
                   {activity.length === 0 ? (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Sin cambios registrados todavía.
-                    </p>
+                    <EmptyState variant="inline" className="mt-2" title="Sin cambios registrados todavía." />
                   ) : (
                     <ol className="mt-3 space-y-3">
                       {activity.map((entry) => (
@@ -690,7 +689,7 @@ export function TaskDetailSheet({
                             <time
                               dateTime={entry.createdAt}
                               title={formatTimestamp(entry.createdAt)}
-                              className="mt-0.5 block text-[11px] text-muted-foreground"
+                              className="mt-0.5 block text-2xs text-muted-foreground"
                             >
                               {formatRelative(entry.createdAt)}
                             </time>
@@ -700,7 +699,7 @@ export function TaskDetailSheet({
                     </ol>
                   )}
 
-                  <p className="mt-4 text-[11px] text-muted-foreground">
+                  <p className="mt-4 text-2xs text-muted-foreground">
                     Creada el {formatTimestamp(task.createdAt)}
                   </p>
                 </section>
@@ -792,7 +791,7 @@ function Property({
 }) {
   return (
     <div className={cn('min-w-0 space-y-1', className)}>
-      <span className="block text-[11px] leading-none text-muted-foreground">{label}</span>
+      <span className="block text-2xs leading-none text-muted-foreground">{label}</span>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>
     </div>
   );
@@ -824,7 +823,7 @@ function LeaseRow({ task }: { task: TaskDTO }) {
         <span className="text-muted-foreground"> · {countdown}</span>
       </span>
       {task.claimCount > 1 ? (
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-2xs text-muted-foreground">
           tomada {task.claimCount} veces
         </span>
       ) : null}

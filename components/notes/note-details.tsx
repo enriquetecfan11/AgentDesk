@@ -3,6 +3,7 @@
 import { Check, History, Link2, SlidersHorizontal, TriangleAlert, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { EmptyState } from '@/components/shared/states';
 import { CommentBox } from '@/components/notes/comment-box';
 import { FilterSelect } from '@/components/notes/filter-select';
 import { NoteAccessDialog } from '@/components/notes/note-access-dialog';
@@ -104,7 +105,7 @@ export function NoteDetails({
           label: 'Enlaces',
           icon: Link2,
           mark: detail.backlinks.length ? (
-            <span className="text-[10px] tabular-nums">{detail.backlinks.length}</span>
+            <span className="text-3xs tabular-nums">{detail.backlinks.length}</span>
           ) : undefined,
           content: (
             <NoteRelations detail={detail} onOpenNote={onOpenNote} onCreateNote={onCreateNote} />
@@ -181,7 +182,7 @@ function Properties({
           onChange={(category) => void onMetadata({ category })}
         />
         {note.status === 'approved' && (
-          <p className="text-[11px] text-[hsl(var(--warning))]">
+          <p className="text-2xs text-[hsl(var(--warning))]">
             Cambiar el título, el contenido o la categoría anula la aprobación.
           </p>
         )}
@@ -197,7 +198,7 @@ function Properties({
 
       <Section id="note-tags" title="Etiquetas">
         {detail.tags.length === 0 && (
-          <p className="text-xs text-muted-foreground">Sin etiquetas.</p>
+          <EmptyState variant="inline" title="Sin etiquetas." />
         )}
         <ul className="flex flex-wrap gap-1">
           {detail.tags.map((tag) => (
@@ -226,7 +227,7 @@ function Properties({
               }}
               placeholder="Añadir y pulsar Intro"
               aria-label="Añadir etiqueta"
-              className="h-8 text-xs"
+              className="h-control text-xs"
             />
             <datalist id="note-tag-names">
               {organization.tags.map((tag) => (
@@ -237,7 +238,7 @@ function Properties({
         )}
         {note.suggestedTags.length > 0 && (
           <div className="space-y-1">
-            <p className="text-[11px] text-muted-foreground">Sugeridas por un agente</p>
+            <p className="text-2xs text-muted-foreground">Sugeridas por un agente</p>
             <ul className="flex flex-wrap gap-1">
               {note.suggestedTags.map((suggestion) => (
                 <li
@@ -278,13 +279,13 @@ function Properties({
       <Section id="note-technical" title="Detalles técnicos" defaultOpen={false}>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
           <Row term="ID">
-            <span className="select-all break-all font-mono text-[11px]">{note.id}</span>
+            <span className="select-all break-all font-mono text-2xs">{note.id}</span>
           </Row>
           <Row term="Revisión">{note.revision}</Row>
           <Row term="Creada en">{note.source === 'obsidian' ? 'Obsidian' : 'AgentDesk'}</Row>
           {note.taskId && (
             <Row term="Tarea">
-              <span className="select-all break-all font-mono text-[11px]">{note.taskId}</span>
+              <span className="select-all break-all font-mono text-2xs">{note.taskId}</span>
             </Row>
           )}
         </dl>
@@ -305,9 +306,7 @@ function NoteRelations({
   return (
     <>
       {detail.outgoing.length + detail.backlinks.length + detail.related.length === 0 && (
-        <p className="text-xs text-muted-foreground">
-          Sin enlaces. Escribe [[Otra nota]] para crear uno.
-        </p>
+        <EmptyState variant="inline" title="Sin enlaces. Escribe [[Otra nota]] para crear uno." />
       )}
       <Links
         title="Enlaza con"
@@ -353,7 +352,7 @@ function Links({
 
   return (
     <div className="space-y-1">
-      <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+      <p className="flex items-center gap-1 text-2xs text-muted-foreground">
         <Link2 className="size-3" />
         {title}
       </p>

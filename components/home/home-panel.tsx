@@ -2,10 +2,11 @@ import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { EmptyState } from '@/components/shared/states';
 import { cn } from '@/lib/utils';
 
 export const PANEL_LINK =
-  'inline-flex items-center gap-1 rounded text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  'inline-flex items-center gap-1 rounded-sm text-2xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /**
  * Visibility of the row at `index`: `base` rows always, up to `tall` of them on
@@ -54,7 +55,7 @@ export function HomePanel({
         className,
       )}
     >
-      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-border bg-muted/40 px-3">
+      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-border bg-muted/40 px-gutter">
         {header ?? <h2 className="truncate text-xs font-semibold">{title}</h2>}
         {count !== undefined && count > 0 && (
           <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
@@ -71,5 +72,5 @@ export function HomePanel({
 }
 
 export function PanelEmpty({ children }: { children: ReactNode }) {
-  return <p className="px-3 py-2 text-xs text-muted-foreground">{children}</p>;
+  return <EmptyState variant="compact" title={children} />;
 }

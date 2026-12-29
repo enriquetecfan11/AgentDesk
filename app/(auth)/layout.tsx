@@ -7,7 +7,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         href="/"
         className="mb-8 flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className="grid size-7 place-items-center rounded bg-foreground text-xs font-bold text-background">
+        <span className="grid size-7 place-items-center rounded-sm bg-foreground text-xs font-bold text-background">
           AD
         </span>
         <span className="text-sm font-semibold tracking-tight">AgentDesk</span>

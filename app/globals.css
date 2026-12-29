@@ -4,6 +4,19 @@
 
 :root {
   color-scheme: light;
+  /* Design tokens that do not change with the theme (docs/DESIGN-SYSTEM.md). */
+  --text-3xs: 10px;
+  --text-2xs: 11px;
+  --text-ui: 13px;
+  --control-sm: 1.75rem;
+  --control: 2rem;
+  --control-lg: 2.25rem;
+  --control-xl: 2.5rem;
+  --control-touch: 2.75rem;
+  --gutter: 0.75rem;
+  --card-pad: 1rem;
+  /* Blue for text: darker than --accent so it passes AA on grey and tinted surfaces. */
+  --accent-text: 214 95% 44%;
   --background: 0 0% 100%;
   --foreground: 224 15% 12%;
   --card: 0 0% 100%;
@@ -34,6 +47,7 @@
 
 .dark {
   color-scheme: dark;
+  --accent-text: 214 95% 66%;
   --background: 228 14% 8.5%;
   --foreground: 224 12% 90%;
   --card: 228 13% 10.5%;
@@ -232,7 +246,6 @@
   .bg-sidebar { background: hsl(var(--sidebar)); }
   .bg-sidebar-active { background: hsl(var(--sidebar-active)); }
   .bg-accent-muted { background: hsl(var(--accent-muted)); }
-  .text-accent { color: hsl(var(--accent)); }
   .bg-accent { background: hsl(var(--accent)); }
   .bg-success { background: hsl(var(--success)); }
   .bg-warning { background: hsl(var(--warning)); }

@@ -27,15 +27,15 @@ export function ProjectNotes({ notes }: { notes: NoteListItemDTO[] }) {
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm">{note.title}</span>
               {note.excerpt && (
-                <span className="block truncate text-[11px] text-muted-foreground">
+                <span className="block truncate text-2xs text-muted-foreground">
                   {note.excerpt}
                 </span>
               )}
             </span>
-            <span className="shrink-0 text-[11px] text-muted-foreground">
+            <span className="shrink-0 text-2xs text-muted-foreground">
               {NOTE_STATUS_LABELS[note.status]}
             </span>
-            <span className="hidden shrink-0 text-[11px] text-muted-foreground sm:block">
+            <span className="hidden shrink-0 text-2xs text-muted-foreground sm:block">
               {note.authorName} · {formatRelative(note.updatedAt)}
             </span>
           </Link>

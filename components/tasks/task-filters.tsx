@@ -36,11 +36,11 @@ export function FilterMenu({ filters }: { filters: TaskFilter[] }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="h-9 gap-1.5 text-xs sm:h-8">
+        <Button variant="outline" size="sm" className="h-control-lg gap-1.5 text-xs sm:h-control">
           <ListFilter className="size-3.5" />
           Filtrar
           {active.length > 0 && (
-            <span className="rounded bg-muted px-1 tabular-nums">{active.length}</span>
+            <span className="rounded-sm bg-muted px-1 tabular-nums">{active.length}</span>
           )}
         </Button>
       </DropdownMenuTrigger>

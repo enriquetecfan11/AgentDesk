@@ -4,7 +4,7 @@ import { Bot } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-import { Loading } from '@/components/shared/states';
+import { EmptyState, Loading } from '@/components/shared/states';
 import { Fact, Facts, REVIEW_BUTTON } from '@/components/notes/review-parts';
 import { waitForJob } from '@/components/vault/operations';
 import { Button } from '@/components/ui/button';
@@ -64,14 +64,14 @@ export function VaultProposals({ onChanged }: { onChanged: () => void }) {
     }
   }
 
-  const text = 'mt-1 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-2 text-[11px]';
+  const text = 'mt-1 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-2 text-2xs';
 
   return (
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
       <h1 className="text-sm font-semibold">Propuestas de agentes</h1>
       {proposals === null && <Loading />}
       {proposals?.length === 0 && (
-        <p className="text-xs text-muted-foreground">Ningún agente ha propuesto cambios en los vaults.</p>
+        <EmptyState variant="inline" title="Ningún agente ha propuesto cambios en los vaults." />
       )}
       {proposals?.map((proposal) => (
         <article key={proposal.id} className="overflow-hidden rounded-lg border border-border text-xs">

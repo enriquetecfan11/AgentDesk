@@ -13,7 +13,7 @@ export function ProjectProgress({
     project.taskTotal > 0 ? Math.round((project.taskDone / project.taskTotal) * 100) : 0;
 
   return (
-    <span className={cn('flex items-center gap-2 text-[11px] text-muted-foreground', className)}>
+    <span className={cn('flex items-center gap-2 text-2xs text-muted-foreground', className)}>
       <span
         className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"
         role="progressbar"

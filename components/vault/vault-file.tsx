@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import { EmptyState } from '@/components/shared/states';
 import { AsidePanel, AsideToggle, ExplorerButton } from '@/components/notes/knowledge-layout';
 import { MarkdownView } from '@/components/notes/markdown-view';
 import { Section } from '@/components/notes/section';
@@ -201,8 +202,8 @@ export function VaultFile({
 
   const relations = (
     <>
-      <p className="text-[11px] text-muted-foreground">Enlaza con</p>
-      {file.links.length === 0 && <p className="text-muted-foreground">Sin enlaces salientes.</p>}
+      <p className="text-2xs text-muted-foreground">Enlaza con</p>
+      {file.links.length === 0 && <EmptyState variant="inline" title="Sin enlaces salientes." />}
       <ul className="space-y-0.5">
         {file.links.map((link, index) => (
           <li key={`${index}-${link.target}`}>
@@ -216,7 +217,7 @@ export function VaultFile({
           </li>
         ))}
       </ul>
-      <p className="pt-2 text-[11px] text-muted-foreground">Enlazan aquí ({file.backlinks.length})</p>
+      <p className="pt-2 text-2xs text-muted-foreground">Enlazan aquí ({file.backlinks.length})</p>
       {file.backlinks.length === 0 && <p className="text-muted-foreground">Nada enlaza a esta nota.</p>}
       <ul className="space-y-0.5">
         {file.backlinks.map((link) => (
@@ -237,7 +238,7 @@ export function VaultFile({
           <ExplorerButton onClick={onShowExplorer} />
           <div className="min-w-0 flex-1 basis-40">
             <h1 className="truncate text-sm font-semibold">{file.title}</h1>
-            <p className="truncate text-[11px] text-muted-foreground">
+            <p className="truncate text-2xs text-muted-foreground">
               {VAULT_LABELS[file.vault]} / {file.path}
               {dirty && ' · sin guardar'}
             </p>
@@ -247,13 +248,13 @@ export function VaultFile({
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7 text-xs"
+                className="h-control-sm text-xs"
                 aria-pressed={editing}
                 onClick={() => setEditing(!editing)}
               >
                 {editing ? 'Vista previa' : 'Editar'}
               </Button>
-              <Button size="sm" className="h-7 gap-1 text-xs" disabled={!dirty || busy || conflict} onClick={() => void save()}>
+              <Button size="sm" className="h-control-sm gap-1 text-xs" disabled={!dirty || busy || conflict} onClick={() => void save()}>
                 {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
                 Guardar
               </Button>
@@ -262,7 +263,7 @@ export function VaultFile({
           <AsideToggle open={asideOpen} onClick={() => onAsideChange(!asideOpen)} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-7" aria-label="Más opciones del archivo" title="Más opciones">
+              <Button variant="ghost" size="icon" className="size-control-sm" aria-label="Más opciones del archivo" title="Más opciones">
                 <MoreHorizontal className="size-3.5" />
               </Button>
             </DropdownMenuTrigger>
@@ -288,13 +289,13 @@ export function VaultFile({
               <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-background p-2">{onDisk}</pre>
             </details>
             <div className="flex flex-wrap gap-1.5">
-              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => change(null)}>
+              <Button size="sm" variant="outline" className="h-control-sm text-xs" onClick={() => change(null)}>
                 Descartar lo mío
               </Button>
-              <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busy} onClick={() => void save(file.hash)}>
+              <Button size="sm" variant="outline" className="h-control-sm text-xs" disabled={busy} onClick={() => void save(file.hash)}>
                 Sobrescribir con lo mío
               </Button>
-              <Button size="sm" className="h-7 text-xs" disabled={busy} onClick={() => void keepCopy()}>
+              <Button size="sm" className="h-control-sm text-xs" disabled={busy} onClick={() => void keepCopy()}>
                 Guardar lo mío como copia
               </Button>
             </div>
@@ -367,7 +368,7 @@ export function VaultFile({
               id: 'links',
               label: 'Enlaces',
               icon: Link2,
-              content: isNote ? relations : <p className="text-muted-foreground">Sin enlaces.</p>,
+              content: isNote ? relations : <EmptyState variant="inline" title="Sin enlaces." />,
             },
           ]}
         />
@@ -439,7 +440,7 @@ function Access({
             </select>
           </label>
         ))}
-      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => void save()}>
+      <Button size="sm" variant="outline" className="h-control-sm text-xs" onClick={() => void save()}>
         Guardar acceso
       </Button>
     </div>

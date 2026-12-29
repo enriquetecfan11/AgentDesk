@@ -135,13 +135,13 @@ export function AgentsWorkspace({
       <header className="mb-3 flex flex-wrap items-center gap-2">
         <div className="min-w-0">
           <h1 className="text-base font-semibold tracking-tight">Agentes</h1>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             {agents.length === 0 ? 'Ninguno todavía' : summary}
           </p>
         </div>
         <div className="ml-auto flex items-center gap-2">
           <GroupsDialog groups={groups} agents={agents} onChanged={() => router.refresh()} />
-          <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setCreating(true)}>
+          <Button size="sm" className="h-control gap-1.5 text-xs" onClick={() => setCreating(true)}>
             <Plus className="size-3.5" />
             Nuevo agente
           </Button>
@@ -157,7 +157,7 @@ export function AgentsWorkspace({
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Buscar agentes…"
               aria-label="Buscar agentes"
-              className="h-9 pl-7 text-xs sm:h-8"
+              className="h-control-lg pl-7 text-xs sm:h-control"
             />
           </div>
           <Segmented
@@ -207,7 +207,7 @@ export function AgentsWorkspace({
             onChange={setCredentials}
           />
           {filtering && (
-            <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={clear}>
+            <Button variant="ghost" size="sm" className="h-control text-xs" onClick={clear}>
               Limpiar
             </Button>
           )}
@@ -225,14 +225,14 @@ export function AgentsWorkspace({
               title={`${section.name} · ${section.agents.length}`}
             >
               {section.agents.length === 0 ? (
-                <p className="px-2 text-[11px] text-muted-foreground">Grupo vacío.</p>
+                <EmptyState variant="inline" className="px-2 text-2xs" title="Grupo vacío." />
               ) : (
                 <ul className="divide-y divide-border overflow-hidden rounded-md border border-border">
                   {section.agents.map((agent) => (
                     <li key={agent.id} className="flex items-center gap-1 pr-1 hover:bg-muted/50">
                       <Link
                         href={`/agents/${agent.id}`}
-                        className="grid min-w-0 flex-1 gap-x-3 gap-y-0.5 px-3 py-2 text-[11px] text-muted-foreground md:grid-cols-[minmax(0,1.4fr)_5.5rem_minmax(0,1.3fr)_minmax(0,1fr)] md:items-center"
+                        className="grid min-w-0 flex-1 gap-x-3 gap-y-0.5 px-3 py-2 text-2xs text-muted-foreground md:grid-cols-[minmax(0,1.4fr)_5.5rem_minmax(0,1.3fr)_minmax(0,1fr)] md:items-center"
                       >
                         <span className="min-w-0">
                           <span
@@ -282,7 +282,7 @@ export function AgentsWorkspace({
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="size-9 shrink-0 text-muted-foreground md:size-8"
+                            className="size-control-lg shrink-0 text-muted-foreground md:size-control"
                             aria-label={`Acciones de ${agent.name}`}
                           >
                             <MoreHorizontal className="size-4" />

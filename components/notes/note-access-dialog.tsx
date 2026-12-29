@@ -95,7 +95,7 @@ export function NoteAccessDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-      <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => void load()}>
+      <Button variant="ghost" size="sm" className="h-control gap-1.5 text-xs" onClick={() => void load()}>
         <Lock className="size-3.5" />
         Acceso
       </Button>
@@ -134,7 +134,7 @@ export function NoteAccessDialog({
                         setLevels((previous) => ({ ...previous, [agent.id]: next as Level }))
                       }
                     >
-                      <SelectTrigger className="h-8 w-40 text-xs" aria-label={`Acceso de ${agent.name}`}>
+                      <SelectTrigger className="h-control w-40 text-xs" aria-label={`Acceso de ${agent.name}`}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

@@ -65,7 +65,7 @@ export function MobileNav({
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
               {group.items.length > 1 && (
-                <p className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wide opacity-70">
+                <p className="px-2.5 pb-1 text-2xs font-medium uppercase tracking-wide opacity-70">
                   {group.label}
                 </p>
               )}

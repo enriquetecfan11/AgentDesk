@@ -44,7 +44,7 @@ export function TaskRelations({ task }: { task: TaskDTO }) {
 
   return (
     <section className="space-y-2 border-t border-border px-4 py-4 text-xs md:px-5">
-      <h2 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+      <h2 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
         Relacionado
       </h2>
 
@@ -105,7 +105,7 @@ function Group({
     <div>
       <p className="flex items-center justify-between text-muted-foreground">
         <span>{title}</span>
-        <Link href={href} className="text-[11px] hover:text-foreground">
+        <Link href={href} className="text-2xs hover:text-foreground">
           Ver todo ({count})
         </Link>
       </p>
@@ -133,7 +133,7 @@ function Row({
         <span className={cn('size-1.5 shrink-0 rounded-full', meta.dot)} aria-hidden />
         <span className={cn('shrink-0', meta.text)}>{meta.label}</span>
         <span className="min-w-0 flex-1 truncate">{title}</span>
-        <span className="shrink-0 text-[11px] text-muted-foreground">{formatRelative(at)}</span>
+        <span className="shrink-0 text-2xs text-muted-foreground">{formatRelative(at)}</span>
       </Link>
     </li>
   );

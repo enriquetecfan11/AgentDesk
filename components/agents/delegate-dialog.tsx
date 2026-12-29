@@ -99,7 +99,7 @@ export function DelegateDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
       {controlled === undefined && (
-        <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setOpen(true)}>
+        <Button size="sm" className="h-control gap-1.5 text-xs" onClick={() => setOpen(true)}>
           <Send className="size-3.5" />
           Delegar
         </Button>

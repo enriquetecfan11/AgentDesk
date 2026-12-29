@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import { EmptyState, Loading } from '@/components/shared/states';
+import { EmptyState, ErrorState, Loading } from '@/components/shared/states';
 import {
   ExplorerButton,
   KnowledgeLayout,
@@ -297,12 +297,12 @@ export function VaultWorkspace({
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Buscar texto o #etiqueta…"
               aria-label="Buscar en los vaults"
-              className="h-8 pl-7 text-xs"
+              className="h-control pl-7 text-xs"
             />
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant={scope === 'all' ? 'secondary' : 'ghost'} size="icon" className="size-8 shrink-0" aria-label="Filtros de búsqueda" title="Filtros de búsqueda">
+              <Button variant={scope === 'all' ? 'secondary' : 'ghost'} size="icon" className="size-control shrink-0" aria-label="Filtros de búsqueda" title="Filtros de búsqueda">
                 <ListFilter className="size-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -315,7 +315,7 @@ export function VaultWorkspace({
           </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="icon" className="size-8 shrink-0" aria-label="Nueva nota o carpeta" title="Nueva nota o carpeta">
+              <Button size="icon" className="size-control shrink-0" aria-label="Nueva nota o carpeta" title="Nueva nota o carpeta">
                 <Plus className="size-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -332,7 +332,7 @@ export function VaultWorkspace({
         <Button
           size="sm"
           variant={view === 'proposals' ? 'secondary' : 'ghost'}
-          className="h-7 w-full justify-start gap-2 px-2 text-xs"
+          className="h-control-sm w-full justify-start gap-2 px-2 text-xs"
           onClick={() => {
             setSelectedId(null);
             setView('proposals');
@@ -345,7 +345,7 @@ export function VaultWorkspace({
           )}
         </Button>
         {!selectedId && view === 'file' && folder.path && (
-          <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+          <div className="flex items-center gap-1 text-2xs text-muted-foreground">
             <span className="min-w-0 flex-1 truncate" title={folder.path}>{folder.path}</span>
             <Button size="icon" variant="ghost" className="size-6" aria-label="Mover o renombrar carpeta" title="Mover o renombrar carpeta" onClick={() => setAsking({ kind: 'move', ...folder, value: folder.path })}>
               <FolderInput className="size-3.5" />
@@ -358,18 +358,18 @@ export function VaultWorkspace({
       </div>
 
       <nav aria-label="Explorador del vault" className={cn('min-h-0 flex-1 overflow-y-auto border-t border-border px-1 py-1', busy && 'pointer-events-none opacity-60')} aria-busy={busy}>
-        {failed && <p role="alert" className="px-2 text-xs text-destructive">{failed}</p>}
+        {failed && <ErrorState variant="inline" className="px-2" message={failed} />}
         {!tree && !failed && <Loading className="px-2" />}
         {results ? (
           <>
-            <p className="px-2 py-1 text-[11px] text-muted-foreground">{results.total} resultados</p>
+            <p className="px-2 py-1 text-2xs text-muted-foreground">{results.total} resultados</p>
             <ul>
               {results.files.map((result) => (
                 <li key={result.id}>
                   <button type="button" onClick={() => open(result.id)} className={cn('w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted/60', selectedId === result.id && 'bg-muted')}>
                     <span className="block truncate font-medium">{result.title}</span>
-                    <span className="block truncate text-[11px] text-muted-foreground">{VAULT_LABELS[result.vault]} / {result.path}</span>
-                    <span className="line-clamp-2 text-[11px] text-muted-foreground">{result.excerpt}</span>
+                    <span className="block truncate text-2xs text-muted-foreground">{VAULT_LABELS[result.vault]} / {result.path}</span>
+                    <span className="line-clamp-2 text-2xs text-muted-foreground">{result.excerpt}</span>
                   </button>
                 </li>
               ))}
@@ -391,7 +391,7 @@ export function VaultWorkspace({
                 }}
               />
               {tree.entries.length === 0 && (
-                <p className="px-2 pt-2 text-[11px] text-muted-foreground">
+                <p className="px-2 pt-2 text-2xs text-muted-foreground">
                   Sin archivos todavía. Activa la integración en{' '}
                   <Link href="/settings/obsidian" className="underline">Ajustes → Obsidian</Link> con el worker en marcha.
                 </p>
@@ -400,9 +400,9 @@ export function VaultWorkspace({
                 <Section id="vault-deleted" title="Desaparecidos del disco" defaultOpen={false}>
                   <ul className="space-y-1">
                     {deleted.map((item) => (
-                      <li key={item.id} className="flex items-center gap-1 text-[11px]">
+                      <li key={item.id} className="flex items-center gap-1 text-2xs">
                         <span className="min-w-0 flex-1 truncate" title={`${item.path} · ${formatTimestamp(item.deletedAt)}`}>{item.path}</span>
-                        <Button size="sm" variant="ghost" className="h-6 px-1 text-[11px]" onClick={() => void recover(item)}>
+                        <Button size="sm" variant="ghost" className="h-6 px-1 text-2xs" onClick={() => void recover(item)}>
                           Recuperar
                         </Button>
                       </li>
