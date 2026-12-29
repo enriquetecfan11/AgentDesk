@@ -1,14 +1,14 @@
-# Despliegue de AgentDesk 0.2.0 en producción
+# Despliegue de AgentDesk 0.3.0 en producción
 
-> **De 0.2.0 a 0.3.0:** no hay cambios incompatibles. Haz copia (`./scripts/backup.sh`), etiqueta la
-> imagen actual y ejecuta `docker compose up -d --build`; las migraciones `0012` y `0013` solo añaden
-> tablas. El explorador de vaults necesita el worker (secciones 6 y 7) y la integración activada en
-> Ajustes; al activarla indexa los dos vaults **sin modificar ningún archivo**. Antes, confirma que
-> el vault principal está al día en Git y revisa los permisos de escritura
-> ([docs/obsidian.md](docs/obsidian.md#permisos)). El resto de esta guía es el paso de 0.1.0 a 0.2.0.
-
-Para el agente encargado de la **ZimaBoard con OpenMediaVault**. Actualiza una instalación 0.1.0
+Para el agente encargado de la **ZimaBoard con OpenMediaVault**. Actualiza una instalación 0.2.0
 que ya tiene datos. Hazlo en orden; si una comprobación no da lo esperado, **para** y avisa.
+
+Una instalación 0.1.0 tiene cambios incompatibles: lee antes
+[docs/actualizacion.md](docs/actualizacion.md) y avisa a la persona.
+
+> **Aviso:** las últimas fases de la 0.3.0 (vaults, rediseño de Notas y de Agentes, «+ Crear» y
+> captura rápida) **no se han compilado, probado ni abierto en un navegador**. Esta es su primera
+> compilación: por eso la sección 4 va antes de tocar lo que está en marcha.
 
 ## 0. Reglas
 
@@ -18,157 +18,164 @@ que ya tiene datos. Hazlo en orden; si una comprobación no da lo esperado, **pa
   Compose (`agentdesk`).
 - No ejecutes `git clean`, `git reset --hard` ni `git add -A && git commit` dentro de los vaults.
 - No muestres ni copies el contenido de `.env` en informes o registros.
+- No corrijas código en esta máquina: si falla la compilación o una prueba, informa con la salida.
 - Pide permiso a la persona antes de cambiar propietarios, modos o ACL de los vaults, antes de
   restaurar una copia y antes de activar la integración sobre los vaults reales.
 
-## 1. Requisitos
+## 1. Qué cambia
 
-| Requisito | Cómo comprobarlo |
-|---|---|
-| Docker y Docker Compose v2 | `docker version && docker compose version` |
-| Git y acceso al repositorio | `git fetch` en la carpeta de la instalación |
-| Espacio para la imagen nueva y la copia | `df -h . /var/lib/docker` |
-| Vaults presentes | `test -d /srv/nvme/vault && test -d /srv/nvme/vault-discarted && echo ok` |
+- Barra de navegación superior, Notas y Agentes rediseñados, botón «+ Crear» y captura rápida nueva.
+- Explorador de los dos vaults, con gestión de archivos, y acceso de agentes por REST y MCP
+  (leen lo compartido y **proponen** cambios que aprueba una persona).
+- Migraciones `0012_note_favorites` y `0013_vault_index`: solo añaden tablas.
+- No hay cambios incompatibles: tokens, notas y configuración siguen igual.
 
-La imagen se construye en la propia máquina. Con poca memoria el build puede tardar mucho o
-fallar; si falla, la versión en marcha sigue funcionando.
+Detalle: [CHANGELOG.md](CHANGELOG.md) y [docs/REDESIGN-0.3.0.md](docs/REDESIGN-0.3.0.md).
+
+## 2. Comprobaciones previas
 
 Todos los comandos se ejecutan desde la carpeta de la instalación:
 
 ```bash
 cd /ruta/a/agentdesk          # la carpeta que tiene docker-compose.yml y .env
+git status --porcelain                      # vacío: sin cambios locales
+git rev-parse HEAD | tee ~/agentdesk-commit-anterior.txt
+grep '"version"' package.json               # anótala: se espera 0.2.0
+docker compose version
+docker compose ps                           # db y app en marcha y healthy
+curl -fsS "http://127.0.0.1:${APP_PORT:-3000}/api/health"
+df -h . /var/lib/docker                     # espacio para la imagen y la copia
 ```
 
 Si la instalación se gestiona con el plugin Compose de OMV en lugar de con un clon Git, para aquí:
 esta guía supone un clon.
-
-## 2. Comprobaciones previas
-
-```bash
-git status --porcelain                      # vacío: sin cambios locales
-git rev-parse HEAD | tee ~/agentdesk-commit-anterior.txt
-grep version package.json                   # "0.1.0"
-docker compose ps                           # db y app en marcha y healthy
-curl -fsS "http://127.0.0.1:${APP_PORT:-3000}/api/health"
-docker volume ls | grep agentdesk_          # pgdata y uploads
-```
 
 Anota el estado de los datos, para compararlo después:
 
 ```bash
 set -a; . ./.env; set +a
 q() { docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1"; }
-{
+estado() {
   q "select 'migraciones', count(*) from drizzle.__drizzle_migrations"
   q "select 'notas', count(*), md5(coalesce(string_agg(id||title||content_md, ',' order by id), '')) from notes"
   q "select 'tareas', count(*) from tasks"
   q "select 'proyectos', count(*) from projects"
-} | tee ~/agentdesk-antes.txt             # migraciones|6
+  q "select 'agentes', count(*) from agents"
+  q "select 'tokens_sin_revocar', count(*) from api_tokens where revoked_at is null"
+}
+estado | tee ~/agentdesk-antes.txt          # desde 0.2.0: migraciones|12
 ```
 
-Vault principal (con el usuario que hace la sincronización Git):
+Con un número de migraciones entre 13 y 14 la máquina ya tenía una 0.3.0 intermedia: se puede
+seguir, anótalo en el informe.
 
-```bash
-git -C /srv/nvme/vault status --porcelain   # idealmente vacío
-git -C /srv/nvme/vault rev-parse HEAD | tee ~/vault-commit-anterior.txt
-```
-
-## 3. Avisar de los cambios incompatibles
-
-Confírmalo con la persona **antes** de actualizar:
-
-- Los tokens de agentes distintos de Mara, Arvis, Atlas, Pixel y Max dejan de funcionar.
-- Los tokens de esos cinco no ganan `notes:submit` ni `notes:history`: habrá que emitir nuevos.
-- Pixel pasa a leer solo las notas compartidas con él.
-- Las notas existentes quedan como borradores privados sin aprobar.
-
-Detalle: [docs/actualizacion.md](docs/actualizacion.md) y [CHANGELOG.md](CHANGELOG.md).
-
-## 4. Copias de seguridad
+## 3. Copias de seguridad
 
 ```bash
 ./scripts/backup.sh                                   # base de datos y artefactos
 ls -lh backups/ | tail -1
 tar -tzf "$(ls -t backups/*.tar.gz | head -1)"        # meta.txt, db.sql, uploads.tar
-cp -p .env ~/agentdesk.env.antes-de-0.2.0 && chmod 600 ~/agentdesk.env.antes-de-0.2.0
-docker tag agentdesk:latest agentdesk:0.1.0           # para volver sin reconstruir
+cp -p .env ~/agentdesk.env.antes-de-0.3.0 && chmod 600 ~/agentdesk.env.antes-de-0.3.0
+docker tag agentdesk:latest agentdesk:anterior        # para volver sin reconstruir
 ```
 
-Los vaults **no** van en esa copia. Guárdalos aparte, en un disco con espacio:
+Los vaults **no** van en esa copia. Guárdalos aparte, en un disco con espacio, y confirma que el
+principal está al día en Git:
 
 ```bash
-sudo tar --acls --xattrs -czf /ruta/copias/vaults-antes-de-0.2.0.tar.gz \
+sudo tar --acls --xattrs -czf /ruta/copias/vaults-antes-de-0.3.0.tar.gz \
   -C /srv/nvme vault vault-discarted
+git -C /srv/nvme/vault status --porcelain             # idealmente vacío
+git -C /srv/nvme/vault rev-parse HEAD | tee ~/vault-commit-anterior.txt
 ```
 
 Copia `backups/`, el `.env` guardado y el archivo de los vaults a otra máquina.
 
-## 5. Actualizar la aplicación (sin Obsidian)
+## 4. Traer el código, probar y compilar
 
-Comprueba que `.env` **no** define todavía `COMPOSE_PROFILES=obsidian`.
+Nada de esta sección afecta a la versión en marcha.
 
 ```bash
 git pull --ff-only
-grep '"version"' package.json                # 0.2.0
+grep '"version"' package.json                # 0.3.0
+
+# Tipos y pruebas en un contenedor desechable, sin .env ni base de datos
+git archive HEAD | docker run --rm -i node:22-bookworm-slim sh -c \
+  'mkdir /tmp/app && cd /tmp/app && tar -x && npm ci && npm run typecheck && npm test'
+
 docker compose config --quiet && echo ok
-docker compose build                         # la 0.1.0 sigue atendiendo mientras tanto
+docker compose build                         # la versión anterior sigue atendiendo
+```
+
+Las pruebas de integración con PostgreSQL se saltan: necesitan una base desechable. **No** les des
+la de producción.
+
+Si fallan los tipos, las pruebas o el build, **para**: no ejecutes la sección 5. Devuelve el código
+a como estaba con `git checkout "$(cat ~/agentdesk-commit-anterior.txt)"` e informa con la salida
+del error.
+
+La imagen se construye en la propia máquina. Con poca memoria puede tardar mucho o fallar.
+
+## 5. Actualizar
+
+```bash
 docker compose up -d                         # aquí hay un corte breve
 ```
 
-Las migraciones `0006`–`0011` las aplica el arranque de `app`
-(`docker/entrypoint.sh`). No hay que lanzarlas a mano. No tienen marcha atrás.
-
-### Validación
+Las migraciones las aplica el arranque de `app` (`docker/entrypoint.sh`). No hay que lanzarlas a
+mano.
 
 ```bash
-docker compose ps                            # db y app healthy
+docker compose ps                            # db y app healthy (y el worker, si estaba activo)
 docker compose logs --tail 50 app            # sin errores de migración
-curl -fsS "http://127.0.0.1:${APP_PORT:-3000}/api/health"
 ./scripts/verify.sh
-{
-  q "select 'migraciones', count(*) from drizzle.__drizzle_migrations"
-  q "select 'notas', count(*), md5(coalesce(string_agg(id||title||content_md, ',' order by id), '')) from notes"
-  q "select 'tareas', count(*) from tasks"
-  q "select 'proyectos', count(*) from projects"
-} | tee ~/agentdesk-despues.txt
-diff ~/agentdesk-antes.txt ~/agentdesk-despues.txt   # solo cambia migraciones: 6 -> 12
+estado | tee ~/agentdesk-despues.txt
+diff ~/agentdesk-antes.txt ~/agentdesk-despues.txt   # solo cambia migraciones: 12 -> 14
 ```
 
 Los recuentos pueden diferir si alguien escribió entre las dos mediciones; compruébalo antes de
-seguir. En la interfaz: inicia sesión, abre Notas, Tareas y Agentes, y emite los tokens nuevos que
-correspondan.
+seguir. `scripts/smoke.sh` **no** es para producción: crea datos de prueba.
 
-`scripts/smoke.sh` **no** es para producción: crea datos de prueba.
+## 6. Recorrido por la interfaz
 
-## 6. Permisos de los vaults
+Es la primera vez que se abre: repásalo en escritorio y móvil, en tema claro y oscuro. Anota lo que
+falle o se vea mal; si no puedes usar un navegador, pide este recorrido a la persona.
+
+| Zona | Comprobar |
+|---|---|
+| Sesión | Iniciar sesión; todas las secciones de la barra superior y del menú móvil abren |
+| Notas | Abrir, editar y guardar una nota de ensayo; favoritas, filtros, pestañas y panel derecho |
+| Agentes | Listado por ecosistemas, búsqueda y filtros; las cinco pestañas de una ficha |
+| Agente de ensayo | Crearlo, autorizar acceso, emitir un token, delegarle algo, revocar y eliminar |
+| «+ Crear» | Captura rápida, tarea, nota, proyecto y agente |
+| Captura | Tecla `C`, escribir «probar mañana 10:00 p1», Intro: la tarea se crea con esos datos |
+| Paleta | `Ctrl/⌘ K`, buscar una tarea, «Nueva tarea» |
+
+Borra al terminar lo que hayas creado para probar.
+
+## 7. Vaults y worker de Obsidian
+
+El explorador de vaults necesita el worker y la integración activada en Ajustes → Obsidian. La
+0.3.0 permite además crear, renombrar, mover y eliminar archivos desde la interfaz, así que revisa
+los permisos aunque el worker ya estuviera activo.
 
 Dentro del contenedor, el worker es el usuario `OBSIDIAN_UID:OBSIDIAN_GID` (nunca `0`), sin más
-grupos.
+grupos. Elige el usuario que hace la sincronización Git del vault principal; necesita `rwx` en
+**todas** las carpetas de ambos vaults.
 
 ```bash
 stat -c '%u %g %a %n' /srv/nvme/vault /srv/nvme/vault-discarted
 getfacl -p /srv/nvme/vault /srv/nvme/vault-discarted
-id <usuario-que-sincroniza-git>
-```
-
-- Elige el UID y GID del usuario que hace la sincronización Git del vault principal. Así los
-  archivos que escriba el worker siguen siendo suyos.
-- Ese usuario o grupo necesita lectura, escritura y entrada (`rwx`) en **todas** las carpetas de
-  ambos vaults. Una sola carpeta ilegible detiene la revisión de su vault.
-- El worker crea archivos `664` y carpetas `775`. Con ACL, el grupo efectivo lo limita la máscara.
-- En OMV las ACL se gestionan desde la carpeta compartida: cambia ahí lo que falte, no con
-  `chmod -R` ni `setfacl -R` a ciegas, y solo con permiso de la persona.
-
-Carpetas que ese usuario no puede usar (no debe salir ninguna):
-
-```bash
+# No debe salir ninguna carpeta:
 sudo -u "#<UID>" -g "#<GID>" find /srv/nvme/vault /srv/nvme/vault-discarted \
   -path '*/.git' -prune -o -type d \( ! -readable -o ! -writable -o ! -executable \) -print
 ```
 
-## 7. Activar el worker de sincronización
+En OMV las ACL se gestionan desde la carpeta compartida: cambia ahí lo que falte, no con
+`chmod -R` ni `setfacl -R`, y solo con permiso.
 
-Añade a `.env` (ver [docs/obsidian.md](docs/obsidian.md)):
+Si el worker **no** estaba activo, añade a `.env` y arráncalo (ver
+[docs/obsidian.md](docs/obsidian.md)):
 
 ```dotenv
 COMPOSE_PROFILES=obsidian
@@ -178,76 +185,55 @@ OBSIDIAN_UID=<UID>
 OBSIDIAN_GID=<GID>
 ```
 
-Usa la variable, no `--profile`: con `--profile`, una actualización posterior dejaría el worker
-ejecutando código antiguo.
-
-Antes de arrancarlo, comprueba el montaje y los permisos sin escribir nada:
-
 ```bash
-docker compose config | grep -A3 'source: /srv'
 docker compose run --rm --no-deps --entrypoint sh obsidian-worker -c \
   'id; for v in /vaults/main /vaults/discarded; do test -r $v -a -w $v -a -x $v && echo "$v ok" || echo "$v SIN PERMISO"; done'
 docker compose up -d
-docker compose ps                            # obsidian-worker en marcha, sin reinicios
-docker compose logs --tail 30 obsidian-worker
+docker compose logs --tail 30 obsidian-worker         # sin reinicios ni errores
 ```
-
-La integración sigue **desactivada** hasta que la persona la encienda en Ajustes → Obsidian.
 
 ### Validación
 
 1. Ajustes → Obsidian indica que el worker está en marcha y los dos vaults disponibles.
-2. Activa la integración. La revisión inicial no modifica ningún archivo:
+2. Con permiso de la persona, activa la integración. El indexado inicial no modifica archivos:
    `git -C /srv/nvme/vault status --porcelain` debe seguir igual.
-3. Con una nota de ensayo: «Aprobar y exportar», comprueba el archivo y su propietario
-   (`ls -l`), edítalo, pulsa «Sincronizar» y verifica que entra como versión pendiente de revisión.
-4. Comprueba que la sincronización Git del vault principal sigue funcionando con ese archivo.
-5. `git -C /srv/nvme/vault status --porcelain` solo muestra la nota de ensayo.
+3. En Notas → Vaults aparecen los dos árboles. Crea un archivo de ensayo, edítalo, renómbralo y
+   elimínalo (va a `trash/`); comprueba propietario y modo con `ls -l`.
+4. Comprueba que la sincronización Git del vault principal sigue funcionando.
 
-AgentDesk no ejecuta Git ni toca `.git`, `.obsidian` ni notas sin vincular.
+AgentDesk no ejecuta Git ni toca `.git` ni `.obsidian`.
 
 ## 8. Rollback
 
-Restaurar descarta lo escrito después de la copia. Pide confirmación.
-
-Si falló el build, no hay nada que deshacer. Si la 0.2.0 ya arrancó, la base está migrada y hay
-que restaurarla:
+Las migraciones de esta versión solo añaden tablas, así que basta con volver a la imagen y al código
+anteriores, sin restaurar la base:
 
 ```bash
-# 1. Desactiva la integración en Ajustes y quita el worker (la 0.1.0 no lo conoce).
-docker compose rm -sf obsidian-worker
-#    Quita COMPOSE_PROFILES=obsidian de .env.
-
-# 2. Código e imagen anteriores.
 git checkout "$(cat ~/agentdesk-commit-anterior.txt)"
-docker tag agentdesk:0.1.0 agentdesk:latest
+docker tag agentdesk:anterior agentdesk:latest
 docker compose up -d --no-build
-
-# 3. Base de datos y artefactos (la copia anterior a la actualización).
-./scripts/restore.sh backups/agentdesk-AAAA-MM-DD-HHMM.tar.gz
-
-# 4. Comprobar.
 ./scripts/verify.sh
-q "select count(*) from drizzle.__drizzle_migrations"      # 6
 ```
 
-`git checkout` de un commit deja el repositorio sin rama; para volver a actualizar, `git checkout main`.
+Si aun así los datos quedan mal, restaurar **descarta todo lo escrito después de la copia**: pide
+confirmación antes.
 
-Los vaults no se tocan al restaurar: los archivos ya exportados siguen ahí. Revisa
-`git -C /srv/nvme/vault status` y decide con la persona qué hacer con ellos. No restaures el
-archivo `.tar.gz` de los vaults encima sin revisarlo: desharía cambios posteriores.
+```bash
+./scripts/restore.sh backups/agentdesk-AAAA-MM-DD-HHMM.tar.gz
+```
 
-## 9. Qué está probado y qué no
+`git checkout` de un commit deja el repositorio sin rama; para volver a actualizar,
+`git checkout main`. Los vaults no se tocan al restaurar: revisa `git -C /srv/nvme/vault status` y
+decide con la persona qué hacer con los cambios. No restaures encima el `.tar.gz` de los vaults sin
+revisarlo.
 
-Probado en Docker Desktop (arm64) con datos ficticios: instalación limpia, actualización desde
-0.1.0, copia, restauración y vuelta atrás, sincronización con dos vaults de prueba y Git, y la
-imagen amd64 construida y arrancada bajo emulación.
+## 9. Qué no está probado
 
-**No probado:** la ZimaBoard, OpenMediaVault y sus ACL, los permisos reales de montaje, los vaults
-reales ni su volumen de notas. Tampoco los comandos de las secciones 4 (`tar` de los vaults) y 6
-en esa máquina. Trátalos como la primera ejecución.
+La compilación y la interfaz de las últimas fases de la 0.3.0, los comandos de la sección 4, este
+rollback, y en la ZimaBoard los permisos y ACL reales, los vaults reales y su volumen de notas.
 
 ## 10. Informe final
 
-Al terminar, comunica: commit desplegado, resultado de `docker compose ps`, comparación de
-recuentos, ruta de las copias, si el worker quedó activo y cualquier paso omitido.
+Comunica: commit desplegado, resultado de tipos, pruebas y build, `docker compose ps`, comparación
+de recuentos, ruta de las copias, fallos del recorrido de la sección 6, si el worker quedó activo y
+cualquier paso omitido.
