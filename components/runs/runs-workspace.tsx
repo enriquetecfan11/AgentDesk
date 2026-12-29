@@ -2,8 +2,12 @@
 
 import { PlayCircle, Search } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 
+import { formatDuration } from '@/components/runs/format';
+import { ScopeChip } from '@/components/shared/scope-chip';
+import { Segmented } from '@/components/shared/segmented';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -12,73 +16,105 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { RUN_STATUSES, RUN_STATUS_META, type RunStatusValue } from '@/lib/constants';
+import { RUN_STATUSES, RUN_STATUS_META } from '@/lib/constants';
 import { formatRelative } from '@/lib/dates';
 import type { AgentRef, RunDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-const ALL = '__all__';
+const ALL = 'all';
+const COLUMNS = 'md:grid-cols-[6.5rem_minmax(0,1fr)_9rem_6rem_7rem_6.5rem] md:items-center';
 
-/** Runs: historial de ejecuciones, con sus logs y artefactos al abrirlos. */
+/**
+ * The console of executions.
+ *
+ * Agent and task are applied by the server (they are in the URL), so a narrowed
+ * view can always be widened again. Status and search work on what was loaded.
+ */
 export function RunsWorkspace({
-  initialRuns,
+  runs,
   agents,
-  initialAgentId,
+  agentId,
+  taskId,
+  initialStatus,
 }: {
-  initialRuns: RunDTO[];
+  runs: RunDTO[];
   agents: AgentRef[];
-  initialAgentId?: string;
+  agentId?: string;
+  taskId?: string;
+  initialStatus?: string;
 }) {
+  const router = useRouter();
   const [query, setQuery] = useState('');
-  const [agentId, setAgentId] = useState<string>(initialAgentId ?? ALL);
-  const [status, setStatus] = useState<string>(ALL);
+  const [status, setStatus] = useState(initialStatus ?? ALL);
 
-  // Las filas llegan del servidor ya filtradas por agente cuando se navega con
-  // `?agentId=`; los demás filtros se aplican en cliente sobre esa lista.
-  const [runs, setRuns] = useState(initialRuns);
-  useEffect(() => setRuns(initialRuns), [initialRuns]);
+  useEffect(() => setStatus(initialStatus ?? ALL), [initialStatus]);
 
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+  const needle = query.trim().toLowerCase();
+  const matching = needle
+    ? runs.filter((run) =>
+        [run.task?.title, run.agent?.name, run.output, run.error].some((text) =>
+          text?.toLowerCase().includes(needle),
+        ) || run.id.startsWith(needle),
+      )
+    : runs;
+  const filtered = status === ALL ? matching : matching.filter((run) => run.status === status);
 
-    return runs.filter((run) => {
-      if (agentId !== ALL && run.agentId !== agentId) return false;
-      if (status !== ALL && run.status !== status) return false;
-      if (needle.length === 0) return true;
+  function url(next: { status?: string; agentId?: string; taskId?: string }) {
+    const view = { status, agentId, taskId, ...next };
+    const params = new URLSearchParams();
+    if (view.status !== ALL) params.set('estado', view.status);
+    if (view.agentId) params.set('agentId', view.agentId);
+    if (view.taskId) params.set('taskId', view.taskId);
+    const search = params.toString();
+    return search ? `/runs?${search}` : '/runs';
+  }
 
-      return (
-        (run.task?.title ?? '').toLowerCase().includes(needle) ||
-        (run.agent?.name ?? '').toLowerCase().includes(needle) ||
-        (run.output ?? '').toLowerCase().includes(needle) ||
-        run.id.startsWith(needle)
-      );
-    });
-  }, [runs, query, agentId, status]);
+  function filterStatus(next: string) {
+    setStatus(next);
+    window.history.replaceState(null, '', url({ status: next }));
+  }
+
+  const scopedTask = taskId
+    ? (runs.find((run) => run.task?.id === taskId)?.task?.title ?? taskId.slice(0, 8))
+    : null;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5">
-      <header className="mb-4 flex flex-wrap items-center gap-2">
-        <div>
+    <div className="mx-auto max-w-6xl px-3 py-4 md:px-5">
+      <header className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="min-w-0">
           <h1 className="text-base font-semibold tracking-tight">Runs</h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[11px] text-muted-foreground">
             {runs.length === 0 ? 'Sin ejecuciones' : `${filtered.length} de ${runs.length}`}
+            {runs.length >= 200 && ' · las 200 más recientes'}
           </p>
         </div>
+        {scopedTask && (
+          <ScopeChip
+            label={`Tarea: ${scopedTask}`}
+            onClear={() => router.replace(url({ taskId: undefined }))}
+          />
+        )}
+      </header>
 
-        <div className="ml-auto flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-          <div className="relative w-full min-w-0 sm:w-auto">
+      <div className="space-y-2 border-y border-border py-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar por tarea, salida…"
+              placeholder="Buscar por tarea, agente, salida, error o id…"
               aria-label="Buscar runs"
-              className="h-9 w-full pl-7 text-xs sm:h-8 sm:w-48"
+              className="h-9 pl-7 text-xs sm:h-8"
             />
           </div>
-
-          <Select value={agentId} onValueChange={setAgentId}>
-            <SelectTrigger className="h-8 w-auto max-w-full gap-1.5 text-xs" aria-label="Filtrar por agente">
+          <Select
+            value={agentId ?? ALL}
+            onValueChange={(value) =>
+              router.replace(url({ agentId: value === ALL ? undefined : value }))
+            }
+          >
+            <SelectTrigger className="h-8 w-full text-xs sm:w-48" aria-label="Filtrar por agente">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -92,31 +128,28 @@ export function RunsWorkspace({
               ))}
             </SelectContent>
           </Select>
-
-          <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger className="h-8 w-auto max-w-full gap-1.5 text-xs" aria-label="Filtrar por estado">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL} className="text-xs">
-                Cualquier estado
-              </SelectItem>
-              {RUN_STATUSES.map((value: RunStatusValue) => (
-                <SelectItem key={value} value={value} className="text-xs">
-                  {RUN_STATUS_META[value].label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
         </div>
-      </header>
+        <Segmented
+          label="Filtrar por estado"
+          value={status}
+          onChange={filterStatus}
+          options={[
+            { value: ALL, label: 'Todos', count: matching.length },
+            ...RUN_STATUSES.map((value) => ({
+              value,
+              label: RUN_STATUS_META[value].label,
+              count: matching.filter((run) => run.status === value).length,
+            })),
+          ]}
+        />
+      </div>
 
       {filtered.length === 0 ? (
-        <div className="grid place-items-center rounded-lg border border-dashed border-border px-6 py-14 text-center">
+        <div className="my-3 grid place-items-center rounded-md border border-dashed border-border px-6 py-14 text-center">
           <div className="max-w-md space-y-2">
             <PlayCircle className="mx-auto size-5 text-muted-foreground" />
             <h2 className="text-sm font-medium">
-              {runs.length === 0 ? 'Todavía no hay runs' : 'Ninguno coincide'}
+              {runs.length === 0 && !agentId && !taskId ? 'Todavía no hay runs' : 'Ninguno coincide'}
             </h2>
             <p className="text-xs text-muted-foreground">
               Un agente abre un run con <code className="font-mono">POST /api/v1/runs</code>, escribe
@@ -126,7 +159,21 @@ export function RunsWorkspace({
           </div>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border">
+        <div className="my-3 overflow-hidden rounded-md border border-border">
+          <div
+            aria-hidden
+            className={cn(
+              'hidden gap-x-3 border-b border-border bg-muted/40 px-3 py-1.5 text-[10px] uppercase tracking-wide text-muted-foreground md:grid',
+              COLUMNS,
+            )}
+          >
+            <span>Estado</span>
+            <span>Tarea</span>
+            <span>Agente</span>
+            <span>Duración</span>
+            <span>Logs · art.</span>
+            <span>Creado</span>
+          </div>
           <ul className="divide-y divide-border">
             {filtered.map((run) => {
               const meta = RUN_STATUS_META[run.status];
@@ -135,28 +182,36 @@ export function RunsWorkspace({
                 <li key={run.id}>
                   <Link
                     href={`/runs/${run.id}`}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className={cn(
+                      'flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2 text-[11px] text-muted-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:grid',
+                      COLUMNS,
+                    )}
                   >
-                    <span className={cn('size-2 shrink-0 rounded-full', meta.dot)} aria-hidden />
-                    <span className={cn('w-20 shrink-0 text-xs', meta.text)}>{meta.label}</span>
-                    <span className="min-w-0 flex-1 truncate text-sm">
+                    <span className={cn('flex items-center gap-1.5 text-xs', meta.text)}>
+                      <span
+                        className={cn(
+                          'size-2 shrink-0 rounded-full',
+                          meta.dot,
+                          run.status === 'running' && 'animate-pulse',
+                        )}
+                        aria-hidden
+                      />
+                      {meta.label}
+                    </span>
+                    <span className="min-w-0 basis-full truncate text-sm text-foreground max-md:order-first">
                       {run.task?.title ?? (
-                        <span className="font-mono text-xs text-muted-foreground">{run.id.slice(0, 8)}</span>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          Sin tarea · {run.id.slice(0, 8)}
+                        </span>
                       )}
                     </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {run.agent?.name ?? '—'}
+                    <span className="min-w-0 truncate">{run.agent?.name ?? '—'}</span>
+                    <span className="tabular-nums">{formatDuration(run.durationMs)}</span>
+                    <span className="tabular-nums">
+                      {run.logCount} · {run.artifactCount}
+                      <span className="md:sr-only"> logs y artefactos</span>
                     </span>
-                    <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                      {run.logCount} logs
-                      {run.artifactCount > 0 && ` · ${run.artifactCount} art.`}
-                    </span>
-                    <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                      {run.durationMs !== null ? `${(run.durationMs / 1000).toFixed(1)} s` : '—'}
-                    </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {formatRelative(run.createdAt)}
-                    </span>
+                    <span>{formatRelative(run.createdAt)}</span>
                   </Link>
                 </li>
               );

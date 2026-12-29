@@ -1,19 +1,30 @@
 'use client';
 
-import { ArrowLeft, Check, Copy, Download, FileText, Loader2, Radio } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Radio } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
+import { AgentPanel } from '@/components/agents/agent-panel';
+import { formatDuration } from '@/components/runs/format';
+import { RunActivity } from '@/components/runs/run-activity';
+import { RunArtifacts } from '@/components/runs/run-artifacts';
+import { RunLogs } from '@/components/runs/run-logs';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
-import { copyText } from '@/lib/clipboard';
-import { RUN_LOG_LEVEL_META, RUN_STATUS_META } from '@/lib/constants';
 import { api } from '@/lib/api-client';
-import { formatRelative, formatTimestamp } from '@/lib/dates';
-import type { RunDetailDTO, RunLogDTO } from '@/lib/types';
+import { copyText } from '@/lib/clipboard';
+import { APPROVAL_STATUS_META, DELEGATION_STATUS_META, RUN_STATUS_META } from '@/lib/constants';
+import { formatTimestamp } from '@/lib/dates';
+import { RUN_TABS, type RunTab } from '@/lib/run-tabs';
+import type { ApprovalDTO, DelegationDTO, RunDetailDTO, RunLogDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
+
+const TAB_LABELS: Record<RunTab, string> = {
+  resumen: 'Resumen',
+  logs: 'Logs',
+  artefactos: 'Artefactos',
+  actividad: 'Actividad',
+};
 
 /**
  * Un run, en vivo.
@@ -22,16 +33,26 @@ import { cn } from '@/lib/utils';
  * añaden según llegan y los cambios de estado recargan el run entero (son
  * pocos y traen los tiempos ya calculados en el servidor).
  */
-export function RunDetailLive({ initial }: { initial: RunDetailDTO }) {
+export function RunDetailLive({
+  initial,
+  approvals,
+  delegation,
+  initialTab,
+}: {
+  initial: RunDetailDTO;
+  /** Approvals the agent asked for during this run. */
+  approvals: ApprovalDTO[];
+  delegation: DelegationDTO | null;
+  initialTab: RunTab;
+}) {
   const runId = initial.run.id;
 
   const [detail, setDetail] = useState(initial);
   const [logs, setLogs] = useState<RunLogDTO[]>(initial.logs);
-  const [follow, setFollow] = useState(true);
+  const [tab, setTab] = useState<RunTab>(initialTab);
   const [copied, setCopied] = useState(false);
 
   const seen = useRef(new Set(initial.logs.map((log) => log.id)));
-  const bottom = useRef<HTMLDivElement>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -56,8 +77,9 @@ export function RunDetailLive({ initial }: { initial: RunDetailDTO }) {
     };
 
     const onRunEvent = (event: MessageEvent) => {
-      const data = JSON.parse(event.data) as { id?: string } | null;
-      if (data?.id === runId) void reload();
+      const data = JSON.parse(event.data) as { id?: string; runId?: string } | null;
+      // Los eventos de artefacto llevan el run en `runId`; `id` es el artefacto.
+      if (data?.id === runId || data?.runId === runId) void reload();
     };
 
     source.addEventListener('run.log', onLog);
@@ -73,43 +95,82 @@ export function RunDetailLive({ initial }: { initial: RunDetailDTO }) {
     };
   }, [runId, reload]);
 
-  useEffect(() => {
-    if (follow) bottom.current?.scrollIntoView({ block: 'end' });
-  }, [logs.length, follow]);
-
   const run = detail.run;
   const meta = RUN_STATUS_META[run.status];
   const live = run.status === 'running' || run.status === 'queued';
+  const total = Math.max(run.logCount, logs.length);
+  const counts: Partial<Record<RunTab, number>> = {
+    logs: total,
+    artefactos: detail.artifacts.length,
+  };
+
+  function show(next: RunTab) {
+    setTab(next);
+    window.history.replaceState(null, '', `/runs/${runId}?tab=${next}`);
+  }
+
+  function move(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = RUN_TABS[(RUN_TABS.indexOf(tab) + step + RUN_TABS.length) % RUN_TABS.length];
+    show(next);
+    event.currentTarget.querySelector<HTMLButtonElement>(`#run-tab-${next}`)?.focus();
+  }
+
+  // Panels stay mounted so that switching tabs keeps the log filters.
+  const panel = (id: RunTab, content: ReactNode) => (
+    <div
+      role="tabpanel"
+      id={`run-panel-${id}`}
+      aria-labelledby={`run-tab-${id}`}
+      hidden={tab !== id}
+      className="space-y-3"
+    >
+      {content}
+    </div>
+  );
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 px-4 py-5">
-      <div>
-        <Link
-          href="/runs"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5" />
-          Runs
-        </Link>
-      </div>
+    <div className="mx-auto max-w-4xl space-y-3 px-3 py-4 md:px-5">
+      <Link
+        href="/runs"
+        className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="size-3.5" />
+        Runs
+      </Link>
 
-      <header className="flex flex-wrap items-center gap-2">
-        <span className={cn('size-2.5 rounded-full', meta.dot, live && 'animate-pulse')} aria-hidden />
-        <h1 className="text-base font-semibold tracking-tight">{meta.label}</h1>
-
-        {live && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
-            <Radio className="size-3" />
-            en vivo
-          </span>
-        )}
-
-        <code className="font-mono text-[11px] text-muted-foreground">{run.id.slice(0, 8)}</code>
+      <header className="flex flex-wrap items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h1 className="break-words text-base font-semibold tracking-tight">
+            {run.task?.title ?? 'Run sin tarea'}
+          </h1>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+            <span className={cn('inline-flex items-center gap-1.5', meta.text)}>
+              <span className={cn('size-2 rounded-full', meta.dot, live && 'animate-pulse')} aria-hidden />
+              {meta.label}
+            </span>
+            {run.agent && (
+              <Link href={`/agents/${run.agent.id}`} className="hover:text-foreground hover:underline">
+                {run.agent.name}
+              </Link>
+            )}
+            <span className="tabular-nums">Duración: {formatDuration(run.durationMs)}</span>
+            {live && (
+              <span className="inline-flex items-center gap-1">
+                <Radio className="size-3" />
+                en vivo
+              </span>
+            )}
+            <code className="font-mono">{run.id.slice(0, 8)}</code>
+          </p>
+        </div>
 
         <Button
           size="sm"
           variant="ghost"
-          className="ml-auto h-7 gap-1.5 px-2 text-[11px] text-muted-foreground"
+          className="h-7 gap-1.5 px-2 text-[11px] text-muted-foreground"
           onClick={async () => {
             const ok = await copyText(run.id);
             setCopied(ok);
@@ -121,191 +182,157 @@ export function RunDetailLive({ initial }: { initial: RunDetailDTO }) {
         </Button>
       </header>
 
-      <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-xs sm:grid-cols-4">
-        <Field label="Agente">
-          {run.agent ? (
-            <Link href={`/agents/${run.agent.id}`} className="hover:underline">
-              {run.agent.name}
-            </Link>
-          ) : (
-            '—'
-          )}
-        </Field>
-        <Field label="Tarea">
-          {run.task ? (
-            <Link href={`/tasks?tarea=${run.task.id}`} className="hover:underline">
-              {run.task.title}
-            </Link>
-          ) : (
-            '—'
-          )}
-        </Field>
-        <Field label="Inicio">{run.startedAt ? formatTimestamp(run.startedAt) : '—'}</Field>
-        <Field label="Duración">
-          {run.durationMs !== null ? `${(run.durationMs / 1000).toFixed(2)} s` : '—'}
-        </Field>
-        <Field label="Creado">{formatRelative(run.createdAt)}</Field>
-        <Field label="Fin">{run.finishedAt ? formatTimestamp(run.finishedAt) : '—'}</Field>
-        <Field label="Coste">{run.costUsd !== null ? `$${run.costUsd.toFixed(4)}` : '—'}</Field>
-        <Field label="Artefactos">{run.artifactCount}</Field>
-      </dl>
-
-      {run.delegationId && (
-        <p className="text-[11px] text-muted-foreground">
-          Ligado a la delegación <code className="font-mono">{run.delegationId.slice(0, 8)}</code>:
-          al cerrarse el run se cierra con él.
-        </p>
-      )}
-
-      {run.input !== null && run.input !== undefined && (
-        <Section title="Entrada">
-          <pre className="overflow-x-auto px-3 py-2 text-[11px] leading-relaxed">
-            <code className="font-mono">{JSON.stringify(run.input, null, 2)}</code>
-          </pre>
-        </Section>
-      )}
-
-      {run.error && (
-        <Section title="Error">
-          <pre className="overflow-x-auto px-3 py-2 text-[11px] text-red-600 dark:text-red-400">
-            <code className="font-mono">{run.error}</code>
-          </pre>
-        </Section>
-      )}
-
-      {run.output && (
-        <Section title="Salida">
-          <pre className="max-h-80 overflow-auto whitespace-pre-wrap px-3 py-2 text-[11px] leading-relaxed">
-            <code className="font-mono">{run.output}</code>
-          </pre>
-        </Section>
-      )}
-
-      <Section
-        title="Logs"
-        description={`${logs.length} líneas`}
-        action={
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="follow-logs"
-              checked={follow}
-              onCheckedChange={(checked) => setFollow(checked === true)}
-            />
-            <Label htmlFor="follow-logs" className="text-[11px] font-normal text-muted-foreground">
-              Seguir
-            </Label>
-          </div>
-        }
+      <div
+        role="tablist"
+        aria-label="Secciones del run"
+        onKeyDown={move}
+        className="flex gap-0.5 overflow-x-auto border-b border-border pb-1"
       >
-        <div className="max-h-96 overflow-y-auto bg-muted/20 px-3 py-2">
-          {logs.length === 0 ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">
-              {live ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <Loader2 className="size-3.5 animate-spin" />
-                  Esperando las primeras líneas…
-                </span>
-              ) : (
-                'Este run no dejó logs.'
-              )}
-            </p>
-          ) : (
-            <ol className="space-y-0.5">
-              {logs.map((log) => (
-                <li key={log.id} className="flex items-baseline gap-2 text-[11px] leading-relaxed">
-                  <time
-                    dateTime={log.createdAt}
-                    className="shrink-0 font-mono text-muted-foreground/70"
-                  >
-                    {log.createdAt.slice(11, 19)}
-                  </time>
-                  <span
-                    className={cn('w-10 shrink-0 font-mono', RUN_LOG_LEVEL_META[log.level].text)}
-                  >
-                    {log.level}
-                  </span>
-                  <span className="whitespace-pre-wrap break-words font-mono">{log.message}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-          <div ref={bottom} />
-        </div>
-      </Section>
+        {RUN_TABS.map((id) => (
+          <button
+            key={id}
+            id={`run-tab-${id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls={`run-panel-${id}`}
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => show(id)}
+            className={cn(
+              'h-9 shrink-0 rounded-md px-3 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground sm:h-8',
+              tab === id && 'bg-muted font-medium text-foreground',
+            )}
+          >
+            {TAB_LABELS[id]}
+            {counts[id] !== undefined && (
+              <span className="ml-1 tabular-nums opacity-70">{counts[id]}</span>
+            )}
+          </button>
+        ))}
+      </div>
 
-      {detail.artifacts.length > 0 && (
-        <Section title="Artefactos" description={`${detail.artifacts.length}`}>
-          <ul className="divide-y divide-border">
-            {detail.artifacts.map((artifact) => (
-              <li key={artifact.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
-                <FileText className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate text-xs">{artifact.name}</span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">
-                  {artifact.kind}
-                  {artifact.sizeBytes !== null && ` · ${formatBytes(artifact.sizeBytes)}`}
-                </span>
-                {artifact.downloadUrl ? (
-                  <a
-                    href={artifact.downloadUrl}
-                    download
-                    className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
-                  >
-                    <Download className="size-3.5" />
-                    Descargar
-                  </a>
-                ) : (
-                  <a
-                    href={`/api/artifacts/${artifact.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="shrink-0 text-[11px] text-muted-foreground hover:text-foreground"
-                  >
-                    Ver
-                  </a>
+      {panel(
+        'resumen',
+        <>
+          {run.error && (
+            <AgentPanel title="Error">
+              <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] text-red-600 dark:text-red-400">
+                {run.error}
+              </pre>
+            </AgentPanel>
+          )}
+
+          <dl className="grid grid-cols-2 gap-3 rounded-md border border-border bg-card px-3 py-2.5 text-xs sm:grid-cols-4">
+            <Fact label="Agente">
+              {run.agent ? (
+                <Link href={`/agents/${run.agent.id}`} className="hover:underline">
+                  {run.agent.name}
+                </Link>
+              ) : (
+                '—'
+              )}
+            </Fact>
+            <Fact label="Tarea">
+              {run.task ? (
+                <Link href={`/tasks?tarea=${run.task.id}`} className="hover:underline">
+                  {run.task.title}
+                </Link>
+              ) : (
+                '—'
+              )}
+            </Fact>
+            <Fact label="Creado">{formatTimestamp(run.createdAt)}</Fact>
+            <Fact label="Inicio">{run.startedAt ? formatTimestamp(run.startedAt) : '—'}</Fact>
+            <Fact label="Fin">{run.finishedAt ? formatTimestamp(run.finishedAt) : '—'}</Fact>
+            <Fact label="Duración">{formatDuration(run.durationMs)}</Fact>
+            <Fact label="Coste">{run.costUsd !== null ? `$${run.costUsd.toFixed(4)}` : '—'}</Fact>
+            <Fact label="Artefactos">{detail.artifacts.length}</Fact>
+          </dl>
+
+          {(run.delegationId || run.task || approvals.length > 0) && (
+            <AgentPanel title="Relacionado">
+              <ul className="divide-y divide-border text-xs">
+                {run.delegationId && (
+                  <li className="flex flex-wrap items-center gap-2 px-3 py-2">
+                    <span className="text-muted-foreground">Delegación</span>
+                    <Link
+                      href={`/agents/${run.agentId}?tab=actividad`}
+                      className="min-w-0 flex-1 truncate hover:underline"
+                    >
+                      {delegation?.title ?? run.delegationId.slice(0, 8)}
+                    </Link>
+                    {delegation && (
+                      <span className={DELEGATION_STATUS_META[delegation.status].text}>
+                        {DELEGATION_STATUS_META[delegation.status].label}
+                      </span>
+                    )}
+                  </li>
                 )}
-              </li>
-            ))}
-          </ul>
-        </Section>
+                {approvals.map((approval) => (
+                  <li key={approval.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                    <span className="text-muted-foreground">Aprobación</span>
+                    <Link
+                      href={`/approvals?id=${approval.id}`}
+                      className="min-w-0 flex-1 truncate hover:underline"
+                    >
+                      {approval.title}
+                    </Link>
+                    <span className={APPROVAL_STATUS_META[approval.status].text}>
+                      {APPROVAL_STATUS_META[approval.status].label}
+                    </span>
+                  </li>
+                ))}
+                {run.task && (
+                  <li className="flex flex-wrap gap-x-4 gap-y-1 px-3 py-2 text-muted-foreground">
+                    <Link href={`/runs?taskId=${run.task.id}`} className="hover:text-foreground hover:underline">
+                      Runs de esta tarea
+                    </Link>
+                    <Link
+                      href={`/approvals?taskId=${run.task.id}&estado=all`}
+                      className="hover:text-foreground hover:underline"
+                    >
+                      Aprobaciones de esta tarea
+                    </Link>
+                  </li>
+                )}
+              </ul>
+            </AgentPanel>
+          )}
+
+          {run.output && (
+            <AgentPanel title="Salida">
+              <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-relaxed">
+                {run.output}
+              </pre>
+            </AgentPanel>
+          )}
+
+          {run.input !== null && run.input !== undefined && (
+            <details className="rounded-md border border-border bg-card">
+              <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Entrada</summary>
+              <pre className="max-h-80 overflow-auto border-t border-border px-3 py-2 font-mono text-[11px] leading-relaxed">
+                {JSON.stringify(run.input, null, 2)}
+              </pre>
+            </details>
+          )}
+        </>,
+      )}
+
+      {panel('logs', <RunLogs logs={logs} total={total} live={live} visible={tab === 'logs'} />)}
+      {panel('artefactos', <RunArtifacts artifacts={detail.artifacts} />)}
+      {panel(
+        'actividad',
+        <RunActivity run={run} artifacts={detail.artifacts} approvals={approvals} />,
       )}
     </div>
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</dt>
+      <dt className="text-[11px] text-muted-foreground">{label}</dt>
       <dd className="truncate">{children}</dd>
     </div>
   );
-}
-
-function Section({
-  title,
-  description,
-  action,
-  children,
-}: {
-  title: string;
-  description?: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="overflow-hidden rounded-lg border border-border bg-card">
-      <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-        <h2 className="text-sm font-medium">{title}</h2>
-        {description && <p className="text-[11px] text-muted-foreground">{description}</p>}
-        {action && <div className="ml-auto">{action}</div>}
-      </header>
-      {children}
-    </section>
-  );
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

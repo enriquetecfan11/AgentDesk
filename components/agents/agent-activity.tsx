@@ -75,7 +75,12 @@ export function AgentActivity({
                     <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                       <span className={meta.text}>{meta.label}</span>
                       {delegation.task && (
-                        <span className="truncate">tarea: {delegation.task.title}</span>
+                        <Link
+                          href={`/tasks?tarea=${delegation.task.id}`}
+                          className="truncate hover:text-foreground hover:underline"
+                        >
+                          tarea: {delegation.task.title}
+                        </Link>
                       )}
                       <span>{formatRelative(delegation.createdAt)}</span>
                     </p>
@@ -122,6 +127,25 @@ export function AgentActivity({
             })}
           </ul>
         )}
+      </AgentPanel>
+
+      <AgentPanel
+        title="Aprobaciones"
+        description="Lo que ha pedido permiso para hacer"
+        action={
+          <Link
+            href={`/approvals?agentId=${agent.id}&estado=all`}
+            className="text-[11px] text-muted-foreground hover:text-foreground"
+          >
+            Ver todas
+          </Link>
+        }
+      >
+        <p className="px-3 py-2 text-xs">
+          <Link href={`/approvals?agentId=${agent.id}`} className="underline underline-offset-2">
+            Ver las que esperan tu decisión
+          </Link>
+        </p>
       </AgentPanel>
 
       <AgentPanel

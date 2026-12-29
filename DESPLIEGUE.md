@@ -122,6 +122,11 @@ La imagen se construye en la propia máquina. Con poca memoria puede tardar much
 docker compose up -d                         # aquí hay un corte breve
 ```
 
+Como alternativa a `docker compose build` y `up`, `./despliegue.sh` borra los contenedores de la
+aplicación y la imagen `agentdesk:latest` y los crea de nuevo (no toca la base de datos, los
+volúmenes ni el código). Hay corte mientras compila, y si la compilación falla la aplicación queda
+parada: no sustituye a las comprobaciones de la sección 4 ni a las copias de la sección 3.
+
 Las migraciones las aplica el arranque de `app` (`docker/entrypoint.sh`). No hay que lanzarlas a
 mano.
 

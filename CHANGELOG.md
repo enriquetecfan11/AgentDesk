@@ -14,6 +14,7 @@ Aplica las migraciones `0012_note_favorites` y `0013_vault_index` (solo añaden 
 - REST y MCP para agentes: leer lo compartido y **proponer** cambios que aprueba una persona.
 - Pestaña Conexión rediseñada, con dos vías para los agentes (red local y Tailscale):
   `APP_LAN_URL` y `APP_TAILSCALE_URL`.
+- `despliegue.sh`: borra los contenedores de la aplicación y su imagen, y vuelve a desplegar.
 
 ### Cambiado
 
@@ -30,6 +31,12 @@ Aplica las migraciones `0012_note_favorites` y `0013_vault_index` (solo añaden 
   credenciales activas se muestran por separado.
 - El botón «Capturar» pasa a ser «+ Crear» (captura rápida, tarea, nota, proyecto y agente).
 - La captura rápida tiene su propio modal, con lo entendido campo a campo.
+
+- Aprobaciones: listado compacto con panel de detalle, filtros por estado y agente, argumentos
+  legibles, JSON plegable y aprobar, editar o rechazar a la vista.
+- Runs: consola con estados, búsqueda y filtros; detalle con pestañas Resumen, Logs, Artefactos y
+  Actividad.
+- Enlaces entre agentes, tareas, aprobaciones y ejecuciones.
 
 ### Corregido
 

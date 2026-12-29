@@ -311,6 +311,11 @@ export function AgentsWorkspace({
                           <DropdownMenuItem asChild>
                             <Link href={`/runs?agentId=${agent.id}`}>Ver runs</Link>
                           </DropdownMenuItem>
+                          <DropdownMenuItem asChild>
+                            <Link href={`/approvals?agentId=${agent.id}&estado=all`}>
+                              Ver aprobaciones
+                            </Link>
+                          </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           {agent.status !== 'archived' && (
                             <DropdownMenuItem

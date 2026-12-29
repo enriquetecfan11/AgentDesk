@@ -94,6 +94,22 @@ Solo interfaz: mismos datos, endpoints y permisos.
 - **Captura rápida** (`components/capture/capture-dialog.tsx`): sale de la paleta a un modal propio.
   El parser y la caja de Inbox y Hoy no cambian.
 
+## Supervisión (fase 3.3)
+
+Solo interfaz: mismos datos, endpoints, permisos y caducidades.
+
+- **Aprobaciones:** lista y detalle (en móvil, de uno en uno), filtros por estado y agente. Todos los
+  argumentos se ven completos; el JSON original está plegado. Nada se selecciona solo y un rechazo
+  sigue exigiendo motivo.
+- **Runs:** consola con estado, agente, duración, búsqueda y filtros. Detalle con `?tab=`: Resumen,
+  Logs (nivel, búsqueda, seguir), Artefactos y Actividad.
+- **Relaciones:** la tarea muestra su agente, aprobaciones y runs; runs y aprobaciones enlazan entre
+  sí, con la tarea y con el agente. `/approvals` admite `agentId`, `taskId`, `estado` e `id`;
+  `/runs` admite `agentId`, `taskId` y `estado`.
+
+La Actividad de un run se compone con las fechas que ya existen (creación, inicio, fin, artefactos y
+aprobaciones): el backend no guarda un historial de cambios de estado.
+
 ## Persistencia y API
 
 - **Migración `0012_note_favorites`.** Tabla `note_favorites (user_id, note_id)`, solo aditiva. Se
@@ -108,6 +124,8 @@ Solo interfaz: mismos datos, endpoints y permisos.
 El marco de tres zonas, la barra de revisión y el timeline **no se han compilado, probado ni abierto en
 el navegador**, y las capturas de `screenshots/0.3.0/` son anteriores a ellos. Tampoco se han repasado a mano todas las rutas en escritorio, tablet y móvil, ni los
 atajos, pestañas y borradores de las notas de AgentDesk.
+
+La fase 3.3 (Aprobaciones, Runs y relaciones) tampoco se ha compilado, probado ni abierto.
 
 La fase 3.2 (Agentes, «+ Crear» y captura) tampoco se ha compilado, probado ni abierto. Queda:
 `npm run build`, los tests y un recorrido en ambos temas y en móvil (filtros, pestañas, crear agente y

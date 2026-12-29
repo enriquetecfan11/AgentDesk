@@ -30,6 +30,7 @@ import {
   StatusSelect,
 } from '@/components/tasks/task-fields';
 import { StatusIcon } from '@/components/tasks/task-icons';
+import { TaskRelations } from '@/components/tasks/task-relations';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -570,6 +571,8 @@ export function TaskDetailSheet({
                     className="mt-1.5 -mx-1 min-h-[2.5rem] w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md border-0 px-1 py-0.5 text-sm leading-relaxed shadow-none hover:bg-muted/20 focus-visible:bg-muted/30 focus-visible:ring-0"
                   />
                 </section>
+
+                <TaskRelations key={task.id} task={task} />
 
                 <section className="border-t border-border px-4 py-4 md:px-5">
                   <div className="flex items-center gap-2">
