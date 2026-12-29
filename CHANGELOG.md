@@ -2,10 +2,13 @@
 
 ## 0.3.0 — sin publicar
 
-Aplica las migraciones `0012_note_favorites` y `0013_vault_index` (solo añaden tablas).
+Aplica las migraciones `0012_note_favorites`, `0013_vault_index` y
+`0014_mcp_requests` (solo añaden tablas).
 
 ### Añadido
 
+- **Registro de peticiones MCP**: cada llamada a una herramienta queda guardada (correcta, denegada
+  o con error) y se ve en la ficha del agente, en Actividad.
 - **Explorador de vaults** en Notas: los dos vaults como árbol de carpetas, con frontmatter,
   etiquetas, wikilinks, backlinks, adjuntos, búsqueda e historial de versiones.
 - Crear, editar, renombrar, mover y eliminar notas y carpetas. Escritura condicionada al contenido

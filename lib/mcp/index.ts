@@ -2,10 +2,12 @@ import 'server-only';
 
 import type { AgentActor } from '@/lib/auth/agent';
 import { DomainError, errorBody } from '@/lib/domain/errors';
+import { recordMcpRequest } from '@/lib/domain/mcp-requests';
 import { NOTE_TOOLS } from '@/lib/mcp/tools-notes';
 import { FLOW_TOOLS } from '@/lib/mcp/tools-flow';
 import { WORKSPACE_TOOLS } from '@/lib/mcp/tools-workspace';
 import { VAULT_TOOLS } from '@/lib/mcp/tools-vault';
+import type { McpRequestStatus } from '@/lib/types';
 import {
   errorResult,
   textResult,
@@ -13,6 +15,7 @@ import {
   type ToolDescriptor,
   type ToolResult,
 } from '@/lib/mcp/protocol';
+import { summarizeArgs } from '@/lib/mcp/request-args';
 import { requireScope, ToolError, type ToolDefinition } from '@/lib/mcp/shared';
 
 /**
@@ -70,35 +73,70 @@ export function toolNames(): string[] {
 }
 
 /**
- * Runs one tool for one agent.
+ * Runs one tool for one agent, and records that it was asked for.
  *
  * Every failure a caller can cause — a missing scope, a task that is not
  * there, arguments that do not parse — comes back as `isError: true` text
  * rather than as a JSON-RPC error. The model can read it and try something
  * else; a protocol error would just end the session. An unexpected throw is
  * logged on the server and reported without its internals.
+ *
+ * This is the only way into a tool, so recording here covers all of them.
  */
 export async function callTool(
   actor: AgentActor,
   name: string,
   args: Record<string, unknown>,
 ): Promise<ToolResult> {
+  const startedAt = Date.now();
+  const { result, status, error } = await runTool(actor, name, args);
+
+  await recordMcpRequest({
+    agentId: actor.agentId,
+    tokenId: actor.tokenId,
+    tool: name,
+    status,
+    args: summarizeArgs(args),
+    error,
+    durationMs: Date.now() - startedAt,
+  });
+
+  return result;
+}
+
+type Outcome = { result: ToolResult; status: McpRequestStatus; error: string | null };
+
+function failed(message: string, text = message, status: McpRequestStatus = 'error'): Outcome {
+  return { result: errorResult(text), status, error: message };
+}
+
+async function runTool(
+  actor: AgentActor,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<Outcome> {
   const tool = ALL_TOOLS.find((candidate) => candidate.name === name);
   if (!tool) {
-    return errorResult(`No existe la herramienta «${name}». Usa tools/list para ver el catálogo.`);
+    return failed(`No existe la herramienta «${name}». Usa tools/list para ver el catálogo.`);
   }
 
   try {
     requireScope(actor, tool.scope);
-    return textResult(await tool.run({ actor }, args as never), tool.compact);
+    const value = await tool.run({ actor }, args as never);
+    return { result: textResult(value, tool.compact), status: 'ok', error: null };
   } catch (error) {
     // Structured, so a model can tell a conflict from a refusal and act on it.
     if (error instanceof DomainError || error instanceof ToolError) {
-      return errorResult(JSON.stringify(errorBody(error)));
+      const denied = error.code === 'forbidden' || error.code === 'missing_scope';
+      return failed(
+        error.message,
+        JSON.stringify(errorBody(error)),
+        denied ? 'denied' : 'error',
+      );
     }
 
     console.error(`[mcp] ${name} falló`, error);
-    return errorResult('Error interno al ejecutar la herramienta');
+    return failed('Error interno al ejecutar la herramienta');
   }
 }
 

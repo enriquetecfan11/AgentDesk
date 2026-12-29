@@ -753,6 +753,28 @@ export const apiTokens = pgTable(
   ],
 );
 
+// One row per MCP tool call, reads included. Apart from the activity log so
+// that an agent's searches do not bury what a person needs to see there.
+export const mcpRequests = pgTable(
+  'mcp_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    tokenId: uuid('token_id').references(() => apiTokens.id, { onDelete: 'set null' }),
+    tool: text('tool').notNull(),
+    // "ok" | "denied" | "error"
+    status: text('status').notNull(),
+    // Trimmed and redacted: see lib/mcp/request-args.
+    args: jsonb('args').notNull().default({}),
+    error: text('error'),
+    durationMs: integer('duration_ms').notNull(),
+    createdAt,
+  },
+  (t) => [index('mcp_requests_agent_idx').on(t.agentId, t.createdAt)],
+);
+
 // ---------------------------------------------------------------------------
 // Activity feed, saved views, outgoing webhooks
 // ---------------------------------------------------------------------------

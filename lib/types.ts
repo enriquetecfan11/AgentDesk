@@ -101,6 +101,19 @@ export type ActivityDTO = {
   createdAt: string;
 };
 
+export type McpRequestStatus = 'ok' | 'denied' | 'error';
+
+export type McpRequestDTO = {
+  id: string;
+  tool: string;
+  status: McpRequestStatus;
+  args: Record<string, unknown>;
+  error: string | null;
+  durationMs: number;
+  tokenName: string | null;
+  createdAt: string;
+};
+
 // ---------------------------------------------------------------------------
 // Approvals
 // ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@ import { getBaseUrl } from '@/lib/base-url';
 import { listAgentGroups } from '@/lib/domain/agent-groups';
 import { getAgent, listTokens } from '@/lib/domain/agents';
 import { listDelegations } from '@/lib/domain/delegations';
+import { listMcpRequests } from '@/lib/domain/mcp-requests';
 import { listRuns } from '@/lib/domain/runs';
 import { listTasks } from '@/lib/domain/tasks';
 import { getEnv } from '@/lib/env';
@@ -29,12 +30,13 @@ export default async function AgentPage({
   const agent = await getAgent(id);
   if (!agent) notFound();
 
-  const [tokens, delegations, runs, tasks, groups] = await Promise.all([
+  const [tokens, delegations, runs, tasks, groups, requests] = await Promise.all([
     listTokens(id),
     listDelegations({ agentId: id, limit: 50 }),
     listRuns({ agentId: id, limit: 25 }),
     listTasks({ limit: 200 }),
     listAgentGroups(),
+    listMcpRequests(id),
   ]);
 
   // The agent runs on another machine, so both ways in are offered; the origin
@@ -55,6 +57,7 @@ export default async function AgentPage({
       tokens={tokens}
       delegations={delegations}
       runs={runs}
+      requests={requests}
       // Only the fields the "delegate" dialog needs; the DTO is heavy.
       tasks={tasks.map((task) => ({ id: task.id, title: task.title, status: task.status }))}
       baseUrl={baseUrl}

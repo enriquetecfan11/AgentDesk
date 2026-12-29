@@ -5,6 +5,7 @@ import { A, B, actor, db, delegation, leasedBy, reset, run, task } from './fake-
 
 vi.mock('@/lib/auth/agent', async () => (await import('./fake-domain')).authAgent);
 vi.mock('@/lib/auth/session', async () => (await import('./fake-domain')).session);
+vi.mock('@/lib/domain/mcp-requests', () => ({ recordMcpRequest: vi.fn() }));
 vi.mock('@/lib/domain/activity', async () => (await import('./fake-domain')).activity);
 vi.mock('@/lib/domain/agents', async () => (await import('./fake-domain')).agents);
 vi.mock('@/lib/domain/comments', async () => (await import('./fake-domain')).comments);

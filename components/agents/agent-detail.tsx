@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { AgentActivity, isOpenDelegation, RunList } from '@/components/agents/agent-activity';
 import { AgentConnection } from '@/components/agents/agent-connection';
 import { AgentPanel, PanelEmpty } from '@/components/agents/agent-panel';
+import { AgentRequests } from '@/components/agents/agent-requests';
 import { AgentSettings } from '@/components/agents/agent-settings';
 import {
   accessLabel,
@@ -25,7 +26,7 @@ import { api } from '@/lib/api-client';
 import { AGENT_TABS, type AgentTab } from '@/lib/agent-tabs';
 import { DELEGATION_STATUS_META } from '@/lib/constants';
 import { formatRelative, formatTimestamp } from '@/lib/dates';
-import type { AgentDTO, AgentGroupDTO, ApiTokenDTO, DelegationDTO, RunDTO } from '@/lib/types';
+import type { AgentDTO, AgentGroupDTO, ApiTokenDTO, DelegationDTO, McpRequestDTO, RunDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 const TAB_LABELS: Record<AgentTab, string> = {
@@ -42,6 +43,7 @@ export function AgentDetail({
   tokens,
   delegations,
   runs,
+  requests,
   tasks,
   baseUrl,
   endpoints,
@@ -52,6 +54,7 @@ export function AgentDetail({
   tokens: ApiTokenDTO[];
   delegations: DelegationDTO[];
   runs: RunDTO[];
+  requests: McpRequestDTO[];
   tasks: DelegateTask[];
   baseUrl: string;
   endpoints: AgentEndpoint[];
@@ -289,7 +292,13 @@ export function AgentDetail({
         </>,
       )}
 
-      {panel('actividad', <AgentActivity agent={agent} delegations={delegations} runs={runs} />)}
+      {panel(
+        'actividad',
+        <>
+          <AgentActivity agent={agent} delegations={delegations} runs={runs} />
+          <AgentRequests requests={requests} />
+        </>,
+      )}
 
       {panel('ajustes', <AgentSettings agent={agent} groups={groups} />)}
     </div>

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { A, B, actor, approveAll, db, leasedBy, note, reset, run, task } from './fake-domain';
 
 vi.mock('@/lib/auth/agent', async () => (await import('./fake-domain')).authAgent);
+vi.mock('@/lib/domain/mcp-requests', () => ({ recordMcpRequest: vi.fn() }));
 vi.mock('@/lib/domain/activity', async () => (await import('./fake-domain')).activity);
 vi.mock('@/lib/domain/comments', async () => (await import('./fake-domain')).comments);
 vi.mock('@/lib/domain/tasks', async () => (await import('./fake-domain')).tasks);
