@@ -126,6 +126,19 @@ Solo interfaz: mismas rutas, endpoints, permisos y reglas de tareas y recurrenci
 
 La fila de tarea es compartida, así que Tareas también muestra etiquetas y prioridad compactas.
 
+## Trabajo: Tareas, Tablero y Proyectos (fase 3.5)
+
+Solo interfaz: mismos endpoints, permisos y reglas. Sin relaciones ni métricas nuevas.
+
+- **Compartido:** fila, tarjeta, menú «⋯», desplegable «Filtrar», responsable y detalle (panel lateral
+  desde 1024 px, modal por debajo).
+- **Tareas:** lista agrupada por estado o tablero. El responsable se ve y se filtra; no se asigna desde
+  la interfaz, como antes.
+- **Tablero:** mismo arrastre (ratón y táctil) y mismo cálculo de orden.
+- **Proyecto:** `?tab=` abre Resumen, Tareas, Tablero, Notas o Actividad. Notas es una lista de solo
+  lectura que enlaza a Notas. Actividad filtra las últimas 500 entradas del workspace a ese proyecto y
+  sus tareas: lo anterior, y las tareas ya borradas, no aparecen.
+
 ## Persistencia y API
 
 - **Migración `0012_note_favorites`.** Tabla `note_favorites (user_id, note_id)`, solo aditiva. Se
@@ -144,6 +157,8 @@ atajos, pestañas y borradores de las notas de AgentDesk.
 La fase 3.3 (Aprobaciones, Runs y relaciones) tampoco se ha compilado, probado ni abierto.
 
 La fase 3.4 (Inicio) tampoco se ha compilado, probado ni abierto.
+
+La fase 3.5 (Trabajo) tampoco se ha compilado, probado ni abierto.
 
 La fase 3.2 (Agentes, «+ Crear» y captura) tampoco se ha compilado, probado ni abierto. Queda:
 `npm run build`, los tests y un recorrido en ambos temas y en móvil (filtros, pestañas, crear agente y

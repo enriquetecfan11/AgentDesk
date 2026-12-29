@@ -1,21 +1,16 @@
 'use client';
 
-import { Bot, CalendarDays, GripVertical, ListTree, MoveRight, User } from 'lucide-react';
+import { CalendarDays, GripVertical, ListTree } from 'lucide-react';
 import type { DragEvent } from 'react';
 
 import { useTouchDrag } from '@/components/board/use-touch-drag';
 import { PriorityIcon } from '@/components/tasks/task-icons';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { TASK_STATUSES, TASK_STATUS_META } from '@/lib/constants';
+import { Assignee } from '@/components/tasks/assignee';
+import { TaskRowActionBar } from '@/components/tasks/task-row-actions';
+import type { TaskPatch } from '@/components/tasks/use-tasks';
 import type { TaskStatusValue } from '@/lib/constants';
 import { formatDueLabel, isOverdue } from '@/lib/dates';
-import type { TaskDTO } from '@/lib/types';
+import type { ProjectDTO, TaskDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 function formatLease(seconds: number): string {
@@ -26,16 +21,21 @@ function formatLease(seconds: number): string {
 }
 
 /**
- * Compact card for the `/board` screen.
+ * The card of every Kanban.
  *
- * Hierarchy: title first, then a single wrapping meta line (agent, due date,
- * labels, subtasks). The live lease stays visible without hover because an
- * agent holding the task is the most time-sensitive fact on the board.
+ * Hierarchy: title first, then a single wrapping meta line (project, assignee,
+ * due date, labels, subtasks). The live lease stays visible without hover
+ * because an agent holding the task is the most time-sensitive fact on a board.
  */
 export function BoardCard({
   task,
+  projects,
+  showProject = false,
+  selected = false,
   onOpen,
   onMove,
+  onUpdate,
+  onDelete,
   dragging,
   onDragStart,
   onDragEnd,
@@ -48,9 +48,15 @@ export function BoardCard({
   onTouchCancel,
 }: {
   task: TaskDTO;
+  /** Destinations offered by the card menu. */
+  projects: ProjectDTO[];
+  showProject?: boolean;
+  selected?: boolean;
   onOpen: (task: TaskDTO) => void;
-  /** Keyboard alternative to dragging, within the same project board. */
+  /** Keyboard alternative to dragging. */
   onMove: (status: TaskStatusValue) => void;
+  onUpdate: (task: TaskDTO, patch: TaskPatch) => void;
+  onDelete: (task: TaskDTO) => void;
   dragging: boolean;
   onDragStart: () => void;
   onDragEnd: () => void;
@@ -97,6 +103,7 @@ export function BoardCard({
         className={cn(
           'group cursor-grab rounded-md border border-border bg-card p-2 shadow-sm transition-colors',
           'hover:border-muted-foreground/30 active:cursor-grabbing',
+          selected && 'border-ring/60',
           dragging && 'opacity-40',
         )}
       >
@@ -117,26 +124,25 @@ export function BoardCard({
           >
             {task.title}
           </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger className="shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-muted focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100 max-sm:opacity-100">
-              <MoveRight className="size-3.5" />
-              <span className="sr-only">Mover «{task.title}»</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Mover a</DropdownMenuLabel>
-              {TASK_STATUSES.map((target) => (
-                <DropdownMenuItem key={target} onClick={() => onMove(target)} className="gap-2">
-                  <span className={cn('size-2 rounded-full', TASK_STATUS_META[target].dot)} />
-                  {TASK_STATUS_META[target].label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="-my-1 -mr-1.5 shrink-0">
+            <TaskRowActionBar
+              task={task}
+              onOpen={onOpen}
+              actions={{
+                projects,
+                // A status picked in the menu is a move, as when it is dragged.
+                onUpdate: (target, patch) =>
+                  patch.status ? onMove(patch.status) : onUpdate(target, patch),
+                onDelete,
+              }}
+            />
+          </div>
         </div>
 
         {(leaseLive ||
           task.assigneeType ||
           task.dueDate ||
+          (showProject && task.project) ||
           task.subtaskTotal > 0 ||
           task.labels.length > 0) && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
@@ -152,18 +158,17 @@ export function BoardCard({
               </span>
             )}
 
-            {task.assigneeType && (
-              <span className="inline-flex max-w-full items-center gap-1 truncate">
-                {task.assigneeType === 'agent' ? (
-                  <Bot className="size-3 shrink-0" />
-                ) : (
-                  <User className="size-3 shrink-0" />
-                )}
-                <span className="truncate">
-                  {task.assigneeName ?? (task.assigneeType === 'human' ? 'Yo' : 'Agente')}
-                </span>
+            {showProject && task.project && (
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <span
+                  className="size-2 shrink-0 rounded-[3px]"
+                  style={{ background: task.project.color ?? 'hsl(var(--muted-foreground))' }}
+                />
+                <span className="max-w-28 truncate">{task.project.name}</span>
               </span>
             )}
+
+            <Assignee task={task} />
 
             {task.dueDate && (
               <span

@@ -1,52 +1,77 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { ProjectNotes } from '@/components/projects/project-notes';
 import { ProjectWorkspace } from '@/components/projects/project-workspace';
+import { ActivityFeed } from '@/components/shared/activity-feed';
 import { requireUser } from '@/lib/auth/session';
+import { listActivity } from '@/lib/domain/activity';
 import { listLabels } from '@/lib/domain/labels';
+import { HUMAN_VIEWER } from '@/lib/domain/note-access';
+import { listNotes } from '@/lib/domain/notes';
 import { getProject, listProjects } from '@/lib/domain/projects';
 import { listTasks } from '@/lib/domain/tasks';
+import { PROJECT_TABS } from '@/lib/project-tabs';
 
 export const dynamic = 'force-dynamic';
 
+/** How far back the workspace log is read to pick out this project's entries. */
+const ACTIVITY_WINDOW = 500;
+
 export default async function ProjectDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
   await requireUser();
   const { id } = await params;
+  const { tab } = await searchParams;
 
   const project = await getProject(id);
   if (!project) notFound();
 
-  const [tasks, projects, labels] = await Promise.all([
+  const [tasks, allTasks, projects, labels, notes, activity] = await Promise.all([
     listTasks({ projectId: id, rootOnly: true, orderBy: 'manual' }),
+    listTasks({ projectId: id }),
     listProjects(),
     listLabels(),
+    listNotes(HUMAN_VIEWER, { projectId: id }),
+    listActivity(ACTIVITY_WINDOW),
   ]);
 
-  return (
-    <div className="flex h-full flex-col">
-      <nav className="shrink-0 border-b border-border px-4 py-2 text-xs md:px-5" aria-label="Migas de pan">
-        <Link
-          href="/projects"
-          className="rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          Proyectos
-        </Link>
-        <span className="mx-1.5 text-muted-foreground">/</span>
-        <span className="truncate">{project.name}</span>
-      </nav>
+  // The lists show root tasks; the activity also covers their subtasks.
+  const taskIds = new Set(allTasks.map((task) => task.id));
+  const entries = activity.filter(
+    (entry) =>
+      (entry.entityType === 'project' && entry.entityId === id) ||
+      (entry.entityType === 'task' && entry.entityId !== null && taskIds.has(entry.entityId)),
+  );
 
-      <div className="min-h-0 flex-1">
-        <ProjectWorkspace
-          project={project}
-          initialTasks={tasks}
-          projects={projects}
-          labels={labels}
-        />
-      </div>
-    </div>
+  return (
+    <ProjectWorkspace
+      key={project.id}
+      project={project}
+      initialTasks={tasks}
+      projects={projects}
+      labels={labels}
+      initialTab={PROJECT_TABS.find((candidate) => candidate === tab) ?? 'resumen'}
+      notes={<ProjectNotes notes={notes} />}
+      activity={
+        <>
+          <p className="text-[11px] text-muted-foreground">
+            Cambios del proyecto y de sus tareas dentro de las últimas {ACTIVITY_WINDOW} entradas del
+            workspace.
+          </p>
+          {entries.length === 0 ? (
+            <p className="py-20 text-center text-sm text-muted-foreground">
+              Sin actividad reciente.
+            </p>
+          ) : (
+            <ActivityFeed entries={entries} />
+          )}
+        </>
+      }
+    />
   );
 }

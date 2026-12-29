@@ -94,7 +94,7 @@ export function ProjectDialog({
       <DialogContent className="max-w-lg">
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>{project ? 'Editar proyecto' : 'Nuevo proyecto'}</DialogTitle>
+            <DialogTitle className="text-sm">{project ? 'Editar proyecto' : 'Nuevo proyecto'}</DialogTitle>
             <DialogDescription className="sr-only">
               Un proyecto agrupa tareas y notas bajo un mismo objetivo.
             </DialogDescription>
@@ -112,7 +112,20 @@ export function ProjectDialog({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="project-description">Descripción</Label>
+            <Textarea
+              id="project-description"
+              rows={2}
+              maxLength={5000}
+              value={values.description ?? ''}
+              onChange={(event) =>
+                setValues({ ...values, description: event.target.value || null })
+              }
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="project-identifier">Identificador</Label>
               <Input
@@ -138,27 +151,27 @@ export function ProjectDialog({
                 }
               />
             </div>
-          </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="project-status">Estado</Label>
-            <Select
-              value={values.status}
-              onValueChange={(next) =>
-                setValues({ ...values, status: next as ProjectDTO['status'] })
-              }
-            >
-              <SelectTrigger id="project-status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(PROJECT_STATUS_META).map(([value, meta]) => (
-                  <SelectItem key={value} value={value}>
-                    {meta.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="space-y-1.5">
+              <Label htmlFor="project-status">Estado</Label>
+              <Select
+                value={values.status}
+                onValueChange={(next) =>
+                  setValues({ ...values, status: next as ProjectDTO['status'] })
+                }
+              >
+                <SelectTrigger id="project-status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(PROJECT_STATUS_META).map(([value, meta]) => (
+                    <SelectItem key={value} value={value}>
+                      {meta.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <fieldset className="space-y-1.5">
@@ -180,19 +193,6 @@ export function ProjectDialog({
               ))}
             </div>
           </fieldset>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="project-description">Descripción</Label>
-            <Textarea
-              id="project-description"
-              rows={3}
-              maxLength={5000}
-              value={values.description ?? ''}
-              onChange={(event) =>
-                setValues({ ...values, description: event.target.value || null })
-              }
-            />
-          </div>
 
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

@@ -40,12 +40,19 @@ Aplica las migraciones `0012_note_favorites` y `0013_vault_index` (solo añaden 
 - Inbox, Hoy y Próximas: listas compactas con acciones rápidas y menú por tarea; Hoy separa vencidas,
   en curso, pendientes y completadas hoy; Próximas lista por fechas junto a un calendario compacto.
   El detalle es un panel lateral plegable en pantallas anchas.
+- Tareas: listado compacto por estado, filtros en un desplegable (estado, prioridad, responsable y
+  proyecto), responsable con icono de persona o agente y detalle en panel lateral.
+- Tablero: columnas más ligeras y una tarjeta única con menú de acciones; el arrastre no cambia.
+- Proyectos: listado en filas con filtro por estado; ficha con pestañas Resumen, Tareas, Tablero,
+  Notas y Actividad.
+- Formularios de tarea y proyecto más compactos.
 - La caja de captura de Inbox y Hoy se sustituye por el botón que abre la captura rápida, que desde
   Inicio ya no cambia de página al guardar.
 
 ### Corregido
 
 - El build de producción de la versión rediseñada fallaba en la comprobación de tipos.
+- En Tareas, el selector de orden no afectaba a la vista de lista.
 
 ## 0.2.0 — 2026-12-28
 

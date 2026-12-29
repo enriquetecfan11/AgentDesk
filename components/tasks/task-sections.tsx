@@ -6,7 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { StatusIcon } from '@/components/tasks/task-icons';
 import { TaskRow } from '@/components/tasks/task-row';
 import type { QuickAction, TaskRowActions } from '@/components/tasks/task-row-actions';
-import { OPEN_TASK_STATUSES, TASK_STATUS_META } from '@/lib/constants';
+import { OPEN_TASK_STATUSES, TASK_STATUSES, TASK_STATUS_META } from '@/lib/constants';
 import { formatDueLabel, todayIso } from '@/lib/dates';
 import type { TaskDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -41,6 +41,19 @@ function byDueThenSort(a: TaskDTO, b: TaskDTO) {
     return a.dueTime.localeCompare(b.dueTime);
   }
   return bySortOrder(a, b);
+}
+
+/**
+ * One section per status with tasks in it, for Tareas. The order inside each
+ * one is the caller's, so the sort picker applies.
+ */
+export function statusSections(tasks: TaskDTO[]): TaskSection[] {
+  return TASK_STATUSES.map((status) => ({
+    key: status,
+    title: TASK_STATUS_META[status].label,
+    icon: <StatusIcon status={status} />,
+    items: tasks.filter((task) => task.status === status),
+  }));
 }
 
 /**

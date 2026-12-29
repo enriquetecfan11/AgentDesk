@@ -35,6 +35,9 @@ los formularios de tarea, proyecto y agente, y crea una nota en blanco.
 
 En Inbox, Hoy y Próximas cada tarea tiene un menú «⋯» (estado, prioridad, fecha, proyecto y
 eliminar), y al abrirla el detalle aparece en un panel lateral plegable en pantallas anchas.
+Tareas, Tablero y Proyectos usan el mismo menú y el mismo panel. En Tareas y Tablero los filtros
+están en el desplegable «Filtrar». Cada proyecto tiene pestañas Resumen (con los hitos), Tareas,
+Tablero, Notas y Actividad (solo la reciente).
 
 ```bash
 curl -s -b cookies.txt -X POST http://192.168.1.50:3000/api/capture \

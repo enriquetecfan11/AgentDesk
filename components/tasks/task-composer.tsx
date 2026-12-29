@@ -4,7 +4,6 @@ import { useState } from 'react';
 
 import {
   DueDateField,
-  FieldRow,
   LabelPicker,
   PrioritySelect,
   ProjectSelect,
@@ -91,9 +90,9 @@ export function TaskComposer({
       }}
     >
       <DialogContent className="max-w-lg">
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-3">
           <DialogHeader>
-            <DialogTitle>Nueva tarea</DialogTitle>
+            <DialogTitle className="text-sm">Nueva tarea</DialogTitle>
             <DialogDescription className="sr-only">
               Crea una tarea con título, proyecto, prioridad y fecha.
             </DialogDescription>
@@ -107,43 +106,37 @@ export function TaskComposer({
             maxLength={500}
             required
             aria-label="Título"
+            className="h-10 border-0 px-0 text-base shadow-none focus-visible:ring-0"
           />
 
-          <div className="space-y-2.5">
-            <FieldRow label="Estado">
-              <StatusSelect
-                value={draft.status}
-                onChange={(value) => setDraft({ ...draft, status: value })}
-              />
-            </FieldRow>
-            <FieldRow label="Prioridad">
-              <PrioritySelect
-                value={draft.priority}
-                onChange={(value) => setDraft({ ...draft, priority: value })}
-              />
-            </FieldRow>
-            <FieldRow label="Proyecto">
-              <ProjectSelect
-                value={draft.projectId}
-                projects={projects}
-                onChange={(value) => setDraft({ ...draft, projectId: value })}
-              />
-            </FieldRow>
-            <FieldRow label="Fecha">
-              <DueDateField
-                date={draft.dueDate}
-                time={draft.dueTime}
-                onChange={(next) => setDraft({ ...draft, ...next })}
-              />
-            </FieldRow>
-            <FieldRow label="Etiquetas">
-              <LabelPicker
-                labels={labels}
-                selectedIds={draft.labelIds}
-                onChange={(ids) => setDraft({ ...draft, labelIds: ids })}
-                onCreate={onCreateLabel}
-              />
-            </FieldRow>
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
+            <StatusSelect
+              className="w-auto"
+              value={draft.status}
+              onChange={(value) => setDraft({ ...draft, status: value })}
+            />
+            <PrioritySelect
+              className="w-auto"
+              value={draft.priority}
+              onChange={(value) => setDraft({ ...draft, priority: value })}
+            />
+            <ProjectSelect
+              className="w-auto max-w-full"
+              value={draft.projectId}
+              projects={projects}
+              onChange={(value) => setDraft({ ...draft, projectId: value })}
+            />
+            <LabelPicker
+              labels={labels}
+              selectedIds={draft.labelIds}
+              onChange={(ids) => setDraft({ ...draft, labelIds: ids })}
+              onCreate={onCreateLabel}
+            />
+            <DueDateField
+              date={draft.dueDate}
+              time={draft.dueTime}
+              onChange={(next) => setDraft({ ...draft, ...next })}
+            />
           </div>
 
           <DialogFooter>

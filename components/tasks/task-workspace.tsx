@@ -1,18 +1,14 @@
 'use client';
 
 import { Zap } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
+import { useMemo, useState } from 'react';
 
-import { Panel, useWideScreen } from '@/components/notes/panel';
 import { ScopeChip } from '@/components/shared/scope-chip';
-import { TaskDetailSheet } from '@/components/tasks/task-detail-sheet';
 import { groupTasks, TaskSections, type TaskGrouping } from '@/components/tasks/task-sections';
 import { UpcomingCalendar } from '@/components/tasks/upcoming-calendar';
-import { useTasks, type TaskPatch } from '@/components/tasks/use-tasks';
+import { useTaskDetail } from '@/components/tasks/use-task-detail';
+import { useTasks } from '@/components/tasks/use-tasks';
 import { Button } from '@/components/ui/button';
-import { api } from '@/lib/api-client';
 import { OPEN_TASK_STATUSES } from '@/lib/constants';
 import { formatDueLabel, todayIso } from '@/lib/dates';
 import { openCapture } from '@/lib/events';
@@ -53,7 +49,7 @@ export function TaskWorkspace({
   title,
   initialTasks,
   projects,
-  labels: initialLabels,
+  labels,
   grouping,
   withCalendar = false,
   emptyTitle,
@@ -68,76 +64,21 @@ export function TaskWorkspace({
   emptyTitle?: string;
   emptyDescription?: string;
 }) {
-  const router = useRouter();
   const { tasks, update, remove } = useTasks(initialTasks);
-  const wide = useWideScreen();
-
-  const [labels, setLabels] = useState(initialLabels);
-  const [selected, setSelected] = useState<TaskDTO | null>(null);
-  /** Counts openings, so a folded panel unfolds even for the same task. */
-  const [opened, setOpened] = useState(0);
+  const {
+    selected,
+    open,
+    update: handleUpdate,
+    remove: handleDelete,
+    detail,
+  } = useTaskDetail({ tasks, projects, labels, update, remove });
   /** Próximas only: null lists every date. */
   const [day, setDay] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLabels(initialLabels);
-  }, [initialLabels]);
-
-  // The panel shows the latest version of the task. Once it has been triaged out
-  // of this list, the last copy stays, so the panel does not vanish mid-edit.
-  useEffect(() => {
-    setSelected((current) =>
-      current ? (tasks.find((task) => task.id === current.id) ?? current) : null,
-    );
-  }, [tasks]);
 
   const sections = useMemo(
     () => groupTasks(tasks, day ? 'day' : grouping, day ?? undefined),
     [tasks, grouping, day],
   );
-
-  function open(task: TaskDTO) {
-    setSelected(task);
-    setOpened((count) => count + 1);
-  }
-
-  async function handleUpdate(id: string, patch: TaskPatch, options?: { silent?: boolean }) {
-    const updated = await update(id, patch, options);
-    if (updated) setSelected((current) => (current?.id === id ? updated : current));
-    return updated;
-  }
-
-  async function handleDelete(id: string) {
-    const ok = await remove(id);
-    if (ok) setSelected((current) => (current?.id === id ? null : current));
-    return ok;
-  }
-
-  async function handleCreateLabel(name: string): Promise<LabelDTO | null> {
-    try {
-      const { label } = await api.post<{ label: LabelDTO }>('/api/labels', { name });
-      setLabels((previous) =>
-        previous.some((item) => item.id === label.id) ? previous : [...previous, label],
-      );
-      router.refresh();
-      return label;
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se pudo crear la etiqueta');
-      return null;
-    }
-  }
-
-  const detail = {
-    task: selected,
-    projects,
-    labels,
-    onClose: () => setSelected(null),
-    onUpdate: handleUpdate,
-    onDelete: handleDelete,
-    onCreateLabel: handleCreateLabel,
-    onOpenTask: open,
-    onChanged: () => router.refresh(),
-  };
 
   const list = (
     <TaskSections
@@ -202,26 +143,7 @@ export function TaskWorkspace({
         </div>
       </div>
 
-      {!wide ? (
-        <TaskDetailSheet {...detail} />
-      ) : (
-        selected && (
-          <Panel
-            id="task-detail"
-            label="detalle de la tarea"
-            side="right"
-            initialWidth={380}
-            min={320}
-            max={520}
-            reveal={`${selected.id}:${opened}`}
-            open={false}
-            onOpenChange={() => undefined}
-          >
-            {/* Keyed by task, so a draft can never be saved onto another one. */}
-            <TaskDetailSheet key={selected.id} docked {...detail} />
-          </Panel>
-        )
-      )}
+      {detail}
     </div>
   );
 }

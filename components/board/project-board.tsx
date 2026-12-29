@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { BoardCard } from '@/components/board/board-card';
 import { dropProject, dropZoneAt } from '@/components/board/use-touch-drag';
+import type { TaskPatch } from '@/components/tasks/use-tasks';
 import { BOARD_STATUSES, TASK_STATUS_META } from '@/lib/constants';
 import type { TaskStatusValue } from '@/lib/constants';
 import type { ProjectDTO, TaskDTO } from '@/lib/types';
@@ -57,11 +58,20 @@ function bySortOrder(a: TaskDTO, b: TaskDTO) {
 export function ProjectBoard({
   tasks,
   projects,
+  only,
+  selectedId,
   onOpen,
   onMove,
+  onUpdate,
+  onDelete,
 }: {
   tasks: TaskDTO[];
   projects: ProjectDTO[];
+  /** A single project's board, for its own page: one lane and no lane header. */
+  only?: ProjectDTO;
+  selectedId?: string;
+  onUpdate: (task: TaskDTO, patch: TaskPatch) => void;
+  onDelete: (task: TaskDTO) => void;
   onOpen: (task: TaskDTO) => void;
   onMove: (id: string, status: TaskStatusValue, index: number, projectId: string | null) => void;
 }) {
@@ -93,15 +103,18 @@ export function ProjectBoard({
 
   const lanes = useMemo<Lane[]>(() => {
     const noneTasks = tasks.filter((task) => task.projectId === null);
+    const toLane = (project: ProjectDTO): Lane => ({
+      key: project.id,
+      projectId: project.id,
+      name: project.name,
+      color: project.color,
+      done: project.taskDone,
+      total: project.taskTotal,
+    });
+    if (only) return [toLane(only)];
+
     return [
-      ...projects.map((project) => ({
-        key: project.id,
-        projectId: project.id,
-        name: project.name,
-        color: project.color,
-        done: project.taskDone,
-        total: project.taskTotal,
-      })),
+      ...projects.map(toLane),
       {
         key: NONE_LANE,
         projectId: null,
@@ -111,7 +124,7 @@ export function ProjectBoard({
         total: noneTasks.length,
       },
     ];
-  }, [projects, tasks]);
+  }, [projects, tasks, only]);
 
   function commitDrop() {
     if (draggingId && dropTarget) {
@@ -134,7 +147,12 @@ export function ProjectBoard({
               key={lane.key}
               lane={lane}
               laneTasks={laneTasks}
-              isCollapsed={collapsed[lane.key] ?? false}
+              isCollapsed={!only && (collapsed[lane.key] ?? false)}
+              showHeader={!only}
+              projects={projects}
+              selectedId={selectedId}
+              onUpdate={onUpdate}
+              onDelete={onDelete}
               onToggle={() =>
                 setCollapsed((current) => ({ ...current, [lane.key]: !current[lane.key] }))
               }
@@ -157,6 +175,11 @@ function ProjectLane({
   lane,
   laneTasks,
   isCollapsed,
+  showHeader,
+  projects,
+  selectedId,
+  onUpdate,
+  onDelete,
   onToggle,
   draggingId,
   dropTarget,
@@ -169,6 +192,11 @@ function ProjectLane({
   lane: Lane;
   laneTasks: TaskDTO[];
   isCollapsed: boolean;
+  showHeader: boolean;
+  projects: ProjectDTO[];
+  selectedId?: string;
+  onUpdate: (task: TaskDTO, patch: TaskPatch) => void;
+  onDelete: (task: TaskDTO) => void;
   onToggle: () => void;
   draggingId: string | null;
   dropTarget: DropTarget | null;
@@ -207,46 +235,48 @@ function ProjectLane({
 
   return (
     <section className="flex flex-col">
-      {/* Sticky per section: the name stays visible while its cards scroll. */}
-      <header className="sticky top-0 z-10 flex items-center gap-2 bg-background/95 px-1 py-2 backdrop-blur">
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={!isCollapsed}
-          className="flex min-w-0 items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          title={isCollapsed ? 'Expandir' : 'Plegar'}
-        >
-          <ChevronDown
-            className={cn(
-              'size-3.5 shrink-0 text-muted-foreground transition-transform',
-              isCollapsed && '-rotate-90',
+      {showHeader && (
+        // Sticky per section: the name stays visible while its cards scroll.
+        <header className="sticky top-0 z-10 flex items-center gap-2 bg-background/95 px-1 py-2 backdrop-blur">
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={!isCollapsed}
+            className="flex min-w-0 items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            title={isCollapsed ? 'Expandir' : 'Plegar'}
+          >
+            <ChevronDown
+              className={cn(
+                'size-3.5 shrink-0 text-muted-foreground transition-transform',
+                isCollapsed && '-rotate-90',
+              )}
+            />
+            {lane.color ? (
+              <span className="size-2.5 shrink-0 rounded-[4px]" style={{ background: lane.color }} />
+            ) : (
+              <span className="size-2.5 shrink-0 rounded-[4px] border border-dashed border-muted-foreground" />
             )}
-          />
-          {lane.color ? (
-            <span className="size-2.5 shrink-0 rounded-[4px]" style={{ background: lane.color }} />
-          ) : (
-            <span className="size-2.5 shrink-0 rounded-[4px] border border-dashed border-muted-foreground" />
-          )}
-          <h2 className="truncate text-sm font-medium">{lane.name}</h2>
-          <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-            {laneTasks.length}
-          </span>
-        </button>
+            <h2 className="truncate text-sm font-medium">{lane.name}</h2>
+            <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+              {laneTasks.length}
+            </span>
+          </button>
 
-        {lane.total > 0 && (
-          <span className="ml-auto flex shrink-0 items-center gap-2">
-            <span className="relative hidden h-1 w-14 overflow-hidden rounded-full bg-muted sm:block">
-              <span
-                className="absolute inset-y-0 left-0 rounded-full bg-emerald-500"
-                style={{ width: `${pct}%` }}
-              />
+          {lane.total > 0 && (
+            <span className="ml-auto flex shrink-0 items-center gap-2">
+              <span className="relative hidden h-1 w-14 overflow-hidden rounded-full bg-muted sm:block">
+                <span
+                  className="absolute inset-y-0 left-0 rounded-full bg-emerald-500"
+                  style={{ width: `${pct}%` }}
+                />
+              </span>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {lane.done}/{lane.total}
+              </span>
             </span>
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {lane.done}/{lane.total}
-            </span>
-          </span>
-        )}
-      </header>
+          )}
+        </header>
+      )}
 
       {/* Independent horizontal scroll: only this board moves sideways. */}
       {!isCollapsed && (
@@ -271,9 +301,11 @@ function ProjectLane({
                   data-drop-status={status}
                   data-drop-project={lane.projectId ?? NONE_LANE}
                   className={cn(
-                    'flex shrink-0 flex-col rounded-lg border bg-muted/20',
+                    'flex shrink-0 flex-col rounded-lg border',
                     COLUMN_WIDTH,
-                    isDropColumn ? 'border-ring/60 bg-accent-muted/40' : 'border-border',
+                    isDropColumn
+                      ? 'border-ring/60 bg-accent-muted/40'
+                      : 'border-transparent bg-muted/20',
                   )}
                   onDragOver={(event) => {
                     event.preventDefault();
@@ -319,6 +351,10 @@ function ProjectLane({
                         <BoardCard
                           key={task.id}
                           task={task}
+                          projects={projects}
+                          selected={task.id === selectedId}
+                          onUpdate={onUpdate}
+                          onDelete={onDelete}
                           dragging={draggingId === task.id}
                           onOpen={onOpen}
                           onMove={(target) =>

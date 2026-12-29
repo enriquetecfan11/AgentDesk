@@ -1,15 +1,17 @@
 'use client';
 
-import { LayoutList, Plus, SlidersHorizontal, SquareKanban } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
 
-import { PageToolbar, ToolbarFilters, ToolbarSearch } from '@/components/shell/page-toolbar';
+import { PageToolbar, ToolbarSearch } from '@/components/shell/page-toolbar';
+import { Segmented } from '@/components/shared/segmented';
+import { assigneeKey, assigneeOptions, UNASSIGNED } from '@/components/tasks/assignee';
 import { TaskBoard } from '@/components/tasks/task-board';
 import { TaskComposer } from '@/components/tasks/task-composer';
-import { TaskDetailSheet } from '@/components/tasks/task-detail-sheet';
-import { TaskListView } from '@/components/tasks/task-list';
+import { FilterChips, FilterMenu, type TaskFilter } from '@/components/tasks/task-filters';
+import { statusSections, TaskSections } from '@/components/tasks/task-sections';
+import { useTaskDetail } from '@/components/tasks/use-task-detail';
+import { useTasks } from '@/components/tasks/use-tasks';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -18,7 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useTasks, type TaskPatch } from '@/components/tasks/use-tasks';
 import { api } from '@/lib/api-client';
 import {
   TASK_PRIORITIES,
@@ -27,10 +28,8 @@ import {
   TASK_STATUS_META,
 } from '@/lib/constants';
 import type { TaskDTO, LabelDTO, ProjectDTO } from '@/lib/types';
-import { cn } from '@/lib/utils';
 
 const ALL = '__all__';
-const NONE = '__none__';
 const OPEN = '__open__';
 
 const SORTS = [
@@ -52,34 +51,26 @@ export function TasksView({
   initialTasks,
   projects,
   initialLabels,
-  defaultStatus = 'todo',
-  defaultProjectId = null,
-  showProject = true,
+  project,
 }: {
   initialTasks: TaskDTO[];
   projects: ProjectDTO[];
   initialLabels: LabelDTO[];
-  defaultStatus?: TaskDTO['status'];
-  defaultProjectId?: string | null;
-  showProject?: boolean;
+  /** The «Tareas» tab of a project: no project filter, and the board is its own tab. */
+  project?: ProjectDTO;
 }) {
-  const router = useRouter();
   const { tasks, update, create, remove, move } = useTasks(initialTasks);
-  const [labels, setLabels] = useState(initialLabels);
+  const panel = useTaskDetail({ tasks, projects, labels: initialLabels, update, remove });
 
   const [view, setView] = useState<'list' | 'board'>('list');
   const [query, setQuery] = useState('');
-  const [projectFilter, setProjectFilter] = useState<string>(defaultProjectId ?? ALL);
+  const [projectFilter, setProjectFilter] = useState<string>(ALL);
+  const [assigneeFilter, setAssigneeFilter] = useState<string>(ALL);
   const [priorityFilter, setPriorityFilter] = useState<string>(ALL);
   const [statusFilter, setStatusFilter] = useState<string>(OPEN);
   const [sort, setSort] = useState<(typeof SORTS)[number]['value']>('manual');
 
   const [composerOpen, setComposerOpen] = useState(false);
-  const [selected, setSelected] = useState<TaskDTO | null>(null);
-
-  useEffect(() => {
-    setLabels(initialLabels);
-  }, [initialLabels]);
 
   /**
    * Deep link from the command palette: `/tasks?tarea=<id>`.
@@ -93,27 +84,20 @@ export function TasksView({
     const id = new URLSearchParams(window.location.search).get('tarea');
     if (!id) return;
 
-    const local = tasks.find((task) => task.id === id);
+    const local = tasks.find((item) => item.id === id);
     if (local) {
-      setSelected(local);
+      panel.open(local);
     } else {
       // Subtasks and filtered-out tasks are not in the loaded page.
       api
         .get<{ task: TaskDTO }>(`/api/tasks/${id}`)
-        .then(({ task }) => setSelected(task))
+        .then((data) => panel.open(data.task))
         .catch(() => undefined);
     }
 
     window.history.replaceState(null, '', '/tasks');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only
   }, []);
-
-  // The sheet must reflect edits made anywhere else (board, list, optimistic).
-  useEffect(() => {
-    setSelected((current) =>
-      current ? (tasks.find((task) => task.id === current.id) ?? null) : null,
-    );
-  }, [tasks]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -124,7 +108,9 @@ export function TasksView({
         if (!haystack.includes(needle)) return false;
       }
 
-      if (projectFilter === NONE) {
+      if (assigneeFilter !== ALL && assigneeKey(task) !== assigneeFilter) return false;
+
+      if (projectFilter === UNASSIGNED) {
         if (task.projectId !== null) return false;
       } else if (projectFilter !== ALL && task.projectId !== projectFilter) {
         return false;
@@ -156,98 +142,79 @@ export function TasksView({
           return a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt);
       }
     });
-  }, [tasks, query, projectFilter, priorityFilter, statusFilter, sort]);
+  }, [tasks, query, projectFilter, assigneeFilter, priorityFilter, statusFilter, sort]);
 
-  async function handleToggleDone(task: TaskDTO) {
-    const next = task.status === 'done' ? 'todo' : 'done';
-    await update(task.id, { status: next }, { silent: true });
+  async function handleToggleDone(target: TaskDTO) {
+    const next = target.status === 'done' ? 'todo' : 'done';
+    await panel.update(target.id, { status: next }, { silent: true });
   }
 
-  async function handleCreateLabel(name: string): Promise<LabelDTO | null> {
-    try {
-      const { label } = await api.post<{ label: LabelDTO }>('/api/labels', { name });
-      setLabels((previous) =>
-        previous.some((item) => item.id === label.id) ? previous : [...previous, label],
-      );
-      router.refresh();
-      return label;
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se pudo crear la etiqueta');
-      return null;
-    }
-  }
+  const filters: TaskFilter[] = [
+    {
+      label: 'Estado',
+      value: statusFilter,
+      neutral: OPEN,
+      options: [
+        { value: OPEN, label: 'Abiertas' },
+        { value: ALL, label: 'Todas' },
+        ...TASK_STATUSES.map((value) => ({ value, label: TASK_STATUS_META[value].label })),
+      ],
+      onChange: setStatusFilter,
+    },
+    {
+      label: 'Prioridad',
+      value: priorityFilter,
+      neutral: ALL,
+      options: [
+        { value: ALL, label: 'Todas' },
+        ...TASK_PRIORITIES.filter((value) => value !== 'none').map((value) => ({
+          value,
+          label: TASK_PRIORITY_META[value].label,
+        })),
+      ],
+      onChange: setPriorityFilter,
+    },
+    {
+      label: 'Responsable',
+      value: assigneeFilter,
+      neutral: ALL,
+      options: [{ value: ALL, label: 'Todos' }, ...assigneeOptions(tasks)],
+      onChange: setAssigneeFilter,
+    },
+    ...(project
+      ? []
+      : [
+          {
+            label: 'Proyecto',
+            value: projectFilter,
+            neutral: ALL,
+            options: [
+              { value: ALL, label: 'Todos' },
+              { value: UNASSIGNED, label: 'Sin proyecto' },
+              ...projects.map((item) => ({ value: item.id, label: item.name })),
+            ],
+            onChange: setProjectFilter,
+          },
+        ]),
+  ];
 
   return (
-    <div className="flex h-full flex-col">
-      <PageToolbar>
-        <ToolbarSearch
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Buscar tareas…"
-          aria-label="Buscar tareas"
-        />
-
-        <ToolbarFilters className="flex-1">
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-8 w-auto max-w-full gap-1.5 text-xs" aria-label="Filtrar por estado">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={OPEN} className="text-xs">
-                Abiertas
-              </SelectItem>
-              <SelectItem value={ALL} className="text-xs">
-                Todas
-              </SelectItem>
-              {TASK_STATUSES.map((status) => (
-                <SelectItem key={status} value={status} className="text-xs">
-                  {TASK_STATUS_META[status].label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-            <SelectTrigger className="h-8 w-auto max-w-full gap-1.5 text-xs" aria-label="Filtrar por prioridad">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL} className="text-xs">
-                Prioridad
-              </SelectItem>
-              {TASK_PRIORITIES.filter((priority) => priority !== 'none').map((priority) => (
-                <SelectItem key={priority} value={priority} className="text-xs">
-                  {TASK_PRIORITY_META[priority].label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select value={projectFilter} onValueChange={setProjectFilter}>
-            <SelectTrigger className="h-8 w-auto max-w-full gap-1.5 text-xs" aria-label="Filtrar por proyecto">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL} className="text-xs">
-                Proyecto
-              </SelectItem>
-              <SelectItem value={NONE} className="text-xs">
-                Sin proyecto
-              </SelectItem>
-              {projects.map((project) => (
-                <SelectItem key={project.id} value={project.id} className="text-xs">
-                  {project.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+    <div className="flex h-full min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <PageToolbar>
+          <ToolbarSearch
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar tareas…"
+            aria-label="Buscar tareas"
+          />
+          <FilterMenu filters={filters} />
 
           <Select
             value={sort}
             onValueChange={(value) => setSort(value as (typeof SORTS)[number]['value'])}
           >
-            <SelectTrigger className="h-8 w-auto max-w-full gap-1.5 text-xs" aria-label="Ordenar por">
-              <SlidersHorizontal className="size-3.5" />
+            <SelectTrigger className="h-9 w-auto gap-1.5 text-xs sm:h-8" aria-label="Ordenar por">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -259,100 +226,74 @@ export function TasksView({
             </SelectContent>
           </Select>
 
-          <div
-            className="flex items-center rounded-md border border-input p-0.5"
-            role="group"
-            aria-label="Vista"
+          {!project && (
+            <Segmented
+              label="Vista"
+              value={view}
+              options={[
+                { value: 'list', label: 'Lista' },
+                { value: 'board', label: 'Tablero' },
+              ]}
+              onChange={(value) => setView(value as 'list' | 'board')}
+            />
+          )}
+
+          <Button
+            size="sm"
+            className="ml-auto h-9 gap-1.5 whitespace-nowrap sm:h-8"
+            onClick={() => setComposerOpen(true)}
           >
-            <button
-              type="button"
-              onClick={() => setView('list')}
-              aria-pressed={view === 'list'}
-              className={cn(
-                'grid size-7 place-items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                view === 'list' ? 'bg-muted text-foreground' : 'text-muted-foreground',
-              )}
-              title="Lista"
-            >
-              <LayoutList className="size-4" />
-              <span className="sr-only">Vista de lista</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView('board')}
-              aria-pressed={view === 'board'}
-              className={cn(
-                'grid size-7 place-items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                view === 'board' ? 'bg-muted text-foreground' : 'text-muted-foreground',
-              )}
-              title="Tablero"
-            >
-              <SquareKanban className="size-4" />
-              <span className="sr-only">Vista de tablero</span>
-            </button>
-          </div>
-        </ToolbarFilters>
+            <Plus className="size-4" />
+            Nueva tarea
+          </Button>
 
-        <Button
-          size="sm"
-          className="h-9 gap-1.5 whitespace-nowrap sm:h-8"
-          onClick={() => setComposerOpen(true)}
-        >
-          <Plus className="size-4" />
-          Nueva tarea
-        </Button>
-      </PageToolbar>
-
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {filtered.length === 0 ? (
-          <div className="grid place-items-center px-6 py-24 text-center">
-            <p className="text-sm font-medium">No hay tareas que coincidan</p>
-            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Ajusta los filtros o crea una tarea nueva.
-            </p>
+          <div className="flex w-full flex-wrap gap-1.5 empty:hidden">
+            <FilterChips filters={filters} />
           </div>
-        ) : view === 'list' ? (
-          <TaskListView
-            tasks={filtered}
-            onOpen={setSelected}
-            onToggleDone={handleToggleDone}
-            onDelete={(task) => void remove(task.id)}
-            showProject={showProject}
-          />
-        ) : (
-          <TaskBoard
-            tasks={filtered}
-            onOpen={setSelected}
-            onMove={(id, status, index) => void move(id, status, index)}
-            showProject={showProject}
-          />
-        )}
+        </PageToolbar>
+
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {view === 'list' ? (
+            <TaskSections
+              sections={statusSections(filtered)}
+              selectedId={panel.selected?.id}
+              onOpen={panel.open}
+              onToggleDone={handleToggleDone}
+              showProject={!project}
+              actions={{
+                projects,
+                onUpdate: (target, patch) => void panel.update(target.id, patch),
+                onDelete: (target) => void panel.remove(target.id),
+              }}
+              emptyTitle="No hay tareas que coincidan"
+              emptyDescription="Ajusta los filtros o crea una tarea nueva."
+            />
+          ) : (
+            <TaskBoard
+              tasks={filtered}
+              projects={projects}
+              selectedId={panel.selected?.id}
+              onOpen={panel.open}
+              onMove={(id, status, index) => void move(id, status, index)}
+              onUpdate={(target, patch) => void panel.update(target.id, patch)}
+              onDelete={(target) => void panel.remove(target.id)}
+            />
+          )}
+        </div>
       </div>
+
+      {panel.detail}
 
       <TaskComposer
         open={composerOpen}
         onOpenChange={setComposerOpen}
         projects={projects}
-        labels={labels}
-        defaultStatus={defaultStatus}
-        defaultProjectId={defaultProjectId}
+        labels={panel.labels}
+        defaultStatus="todo"
+        defaultProjectId={project?.id ?? null}
         onCreate={create}
-        onCreateLabel={handleCreateLabel}
-      />
-
-      <TaskDetailSheet
-        task={selected}
-        projects={projects}
-        labels={labels}
-        onClose={() => setSelected(null)}
-        onUpdate={update}
-        onDelete={remove}
-        onCreateLabel={handleCreateLabel}
-        onOpenTask={setSelected}
-        onChanged={() => router.refresh()}
+        onCreateLabel={panel.createLabel}
       />
     </div>
   );
 }
-
-export type { TaskPatch };
