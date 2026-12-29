@@ -1,8 +1,9 @@
 'use client';
 
-import { Bot, ChevronDown, FileOutput, MoreHorizontal, TriangleAlert } from 'lucide-react';
+import { Bot, MoreHorizontal, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
+import { Fact, Facts, REVIEW_BUTTON } from '@/components/notes/review-parts';
 import { StatusDot } from '@/components/notes/status-dot';
 import type { NoteSyncController } from '@/components/notes/use-note-sync';
 import {
@@ -30,6 +31,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatTimestamp } from '@/lib/dates';
 import {
@@ -42,11 +50,24 @@ import { SYNC_STATUS_LABELS, VAULT_LABELS, type VaultId } from '@/lib/obsidian/t
 import type { NoteDetailDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-const BUTTON = 'h-7 gap-1 px-2 text-[11px]';
+type Destination = 'agentdesk' | VaultId;
+
+const DESTINATIONS: { id: Destination; label: string }[] = [
+  { id: 'agentdesk', label: 'AgentDesk' },
+  { id: 'main', label: `Vault ${VAULT_LABELS.main.toLowerCase()}` },
+  { id: 'discarded', label: `Vault ${VAULT_LABELS.discarded.toLowerCase()}` },
+];
+
+type Primary = {
+  label: string;
+  /** The lifecycle action it runs, when it is one. */
+  action?: NoteAction;
+  run: () => void;
+};
 
 /**
- * The decision about the open note and where it goes: state, the actions that
- * apply to it, and the vault, path, export and synchronisation.
+ * The decision about the open note: where it should go, the one action that
+ * takes it there from its current state, and where it really is.
  */
 export function ReviewBar({
   detail,
@@ -66,6 +87,7 @@ export function ReviewBar({
   const [asking, setAsking] = useState(false);
   const [comment, setComment] = useState('');
   const [confirming, setConfirming] = useState<'archive' | 'discard' | null>(null);
+  const [chosen, setChosen] = useState<Destination | null>(null);
 
   async function run(action: NoteAction, text = '') {
     setBusy(true);
@@ -74,14 +96,63 @@ export function ReviewBar({
     return ok;
   }
 
+  // Until the person picks one, the vault that already holds the note.
+  const destination: Destination = chosen ?? sync?.link?.vault ?? 'agentdesk';
   const actions = actionsFor(note.status);
   const can = (action: NoteAction) => actions.includes(action);
   const off = busy || dirty;
   const archived = note.status === 'archived';
   const discarded = note.status === 'discarded';
-  const enabled = Boolean(sync?.enabled);
-  const exportMain = enabled && !archived && !discarded;
-  const exportDiscarded = enabled && !archived && note.status !== 'approved';
+  const approved = note.status === 'approved';
+
+  const act = (action: NoteAction) => {
+    if (action === 'request_changes') setAsking(true);
+    else if (action === 'archive' || action === 'discard') setConfirming(action);
+    else void run(action);
+  };
+  const lifecycle = (action: NoteAction): Primary => ({
+    label: NOTE_ACTION_LABELS[action],
+    action,
+    run: () => act(action),
+  });
+
+  /** The same operations as always, picked by destination and state. */
+  function primaryAction(): { primary?: Primary; why?: string } {
+    if (archived) return { primary: lifecycle('restore') };
+
+    if (destination === 'agentdesk') {
+      if (can('restore')) return { primary: lifecycle('restore') };
+      if (can('approve')) return { primary: lifecycle('approve') };
+      if (can('submit')) return { primary: lifecycle('submit') };
+      return { why: 'Ya está aprobada en AgentDesk.' };
+    }
+
+    if (!sync) return { why: 'Comprobando el destino…' };
+    if (!sync.enabled) return { why: 'La integración con Obsidian está desactivada (Ajustes).' };
+
+    const exportTo = (vault: VaultId, label: string) => ({
+      primary: { label, run: () => setDialog(vault) },
+    });
+
+    if (destination === 'main') {
+      if (discarded) {
+        return { primary: lifecycle('restore'), why: 'Restáurala para llevarla al vault principal.' };
+      }
+      return exportTo('main', approved ? 'Exportar' : 'Aprobar y exportar');
+    }
+
+    if (approved) return { why: 'Una nota aprobada no se puede enviar a descartes.' };
+    return exportTo('discarded', discarded ? 'Exportar a descartes' : 'Descartar y exportar');
+  }
+
+  const { primary, why } = primaryAction();
+
+  // Asking for changes is always at hand; discarding only while it is the question.
+  const beside: NoteAction[] = [
+    ...(can('request_changes') ? (['request_changes'] as const) : []),
+    ...(can('discard') && destination === 'agentdesk' ? (['discard'] as const) : []),
+  ];
+  const rest = actions.filter((action) => action !== primary?.action && !beside.includes(action));
 
   const pendingReview = note.status === 'pending_review' || note.status === 'in_review';
   const requested =
@@ -105,80 +176,39 @@ export function ReviewBar({
         </p>
 
         <div className="ml-auto flex flex-wrap items-center gap-1">
-          {can('submit') && (
-            <Button size="sm" className={BUTTON} disabled={off} onClick={() => void run('submit')}>
-              {NOTE_ACTION_LABELS.submit}
+          <span className="text-[11px] text-muted-foreground" aria-hidden>
+            Destino
+          </span>
+          <Select value={destination} onValueChange={(next) => setChosen(next as Destination)}>
+            <SelectTrigger className="h-7 w-40 text-[11px]" aria-label="Destino">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DESTINATIONS.map((item) => (
+                <SelectItem key={item.id} value={item.id} className="text-xs">
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {primary && (
+            <Button size="sm" className={REVIEW_BUTTON} disabled={off} onClick={primary.run}>
+              {primary.label}
             </Button>
           )}
-          {can('restore') && (
-            <Button size="sm" className={BUTTON} disabled={off} onClick={() => void run('restore')}>
-              {NOTE_ACTION_LABELS.restore}
-            </Button>
-          )}
-          {can('start_review') && (
+          {beside.map((action) => (
             <Button
-              size="sm"
-              variant="ghost"
-              className={BUTTON}
-              disabled={off}
-              onClick={() => void run('start_review')}
-            >
-              {NOTE_ACTION_LABELS.start_review}
-            </Button>
-          )}
-          {can('approve') && (
-            <Button size="sm" className={BUTTON} disabled={off} onClick={() => void run('approve')}>
-              {NOTE_ACTION_LABELS.approve}
-            </Button>
-          )}
-          {can('request_changes') && (
-            <Button
+              key={action}
               size="sm"
               variant="outline"
-              className={BUTTON}
+              className={REVIEW_BUTTON}
               disabled={off}
-              onClick={() => setAsking(true)}
+              onClick={() => act(action)}
             >
-              {NOTE_ACTION_LABELS.request_changes}
+              {NOTE_ACTION_LABELS[action]}
             </Button>
-          )}
-          {can('discard') && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" className={BUTTON} disabled={off}>
-                  {NOTE_ACTION_LABELS.discard}
-                  <ChevronDown className="size-3" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => setConfirming('discard')}>
-                  Descartar
-                </DropdownMenuItem>
-                {exportDiscarded && (
-                  <DropdownMenuItem onSelect={() => setDialog('discarded')}>
-                    Descartar y exportar…
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          {(exportMain || (discarded && exportDiscarded)) && (
-            <Button
-              size="sm"
-              variant={note.status === 'approved' ? 'default' : 'outline'}
-              className={BUTTON}
-              disabled={off}
-              onClick={() => setDialog(discarded ? 'discarded' : 'main')}
-            >
-              <FileOutput className="size-3" />
-              {discarded
-                ? 'Exportar a descartes'
-                : note.status === 'approved'
-                  ? 'Exportar'
-                  : 'Aprobar y exportar'}
-            </Button>
-          )}
-          {can('archive') && (
+          ))}
+          {rest.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -193,15 +223,18 @@ export function ReviewBar({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => setConfirming('archive')}>
-                  {NOTE_ACTION_LABELS.archive}
-                </DropdownMenuItem>
+                {rest.map((action) => (
+                  <DropdownMenuItem key={action} onSelect={() => act(action)}>
+                    {NOTE_ACTION_LABELS[action]}
+                  </DropdownMenuItem>
+                ))}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
         </div>
       </div>
 
+      {why && <p className="text-[11px] text-muted-foreground">{why}</p>}
       {pendingReview && note.authorType === 'agent' && (
         <p className="text-[11px] text-muted-foreground">Esperando tu revisión.</p>
       )}
@@ -210,7 +243,7 @@ export function ReviewBar({
           Cambios pedidos por {requested.userName}: {requested.body}
         </p>
       )}
-      {(archived || discarded) && (
+      {(archived || discarded) && !why && (
         <p className="text-[11px] text-muted-foreground">Restáurala para editarla.</p>
       )}
       {dirty && (
@@ -219,7 +252,7 @@ export function ReviewBar({
         </p>
       )}
 
-      <Destination detail={detail} controller={controller} />
+      <Location controller={controller} destination={destination} />
 
       <AlertDialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
         <AlertDialogContent>
@@ -275,29 +308,19 @@ export function ReviewBar({
   );
 }
 
-/** Vault, path, export state and synchronisation, as the server reports them. */
-function Destination({
-  detail,
+/** Where the note really is, as the server reports it. */
+function Location({
   controller,
+  destination,
 }: {
-  detail: NoteDetailDTO;
   controller: NoteSyncController;
+  destination: Destination;
 }) {
-  const { note } = detail;
   const { sync, pending, setDialog } = controller;
 
-  if (!sync) return <p className="mt-1 text-[11px] text-muted-foreground">Comprobando destino…</p>;
-  if (!sync.enabled && !sync.link) {
-    return (
-      <p className="mt-1 text-[11px] text-muted-foreground">
-        Integración con Obsidian desactivada (se activa en Ajustes).
-      </p>
-    );
-  }
+  if (!sync) return <p className="mt-1 text-[11px] text-muted-foreground">Comprobando ubicación…</p>;
 
   const { link } = sync;
-  const vault: VaultId = link?.vault ?? (note.status === 'discarded' ? 'discarded' : 'main');
-  const path = link?.path ?? sync.suggestions[vault];
   const last = sync.jobs[0];
   const failed = !pending && last?.status === 'failed';
   const broken =
@@ -305,25 +328,23 @@ function Destination({
     sync.status === 'error' ||
     sync.status === 'missing' ||
     sync.status === 'duplicate';
+  // A path the note would take, only while it is not the one it has.
+  const target =
+    sync.enabled && destination !== 'agentdesk' && destination !== link?.vault
+      ? sync.suggestions[destination]
+      : null;
 
   return (
     <>
-      <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px]">
-        <Fact term="Vault">{VAULT_LABELS[vault]}</Fact>
-        <Fact term={link ? 'Ruta' : 'Ruta sugerida'}>
-          <span className="break-all font-mono">{path}</span>
+      <Facts>
+        <Fact term="Ubicación actual">
+          {link ? `Vault ${VAULT_LABELS[link.vault].toLowerCase()}` : 'Solo en AgentDesk'}
         </Fact>
-        <Fact term="Exportación">
-          {pending ? (
-            'En cola…'
-          ) : failed ? (
-            <span className="text-destructive">Falló la última operación</span>
-          ) : link?.syncedAt ? (
-            `v${link.syncedVersion} · ${formatTimestamp(link.syncedAt)}`
-          ) : (
-            'Sin exportar'
-          )}
-        </Fact>
+        {link && (
+          <Fact term="Ruta">
+            <span className="break-all font-mono">{link.path}</span>
+          </Fact>
+        )}
         <Fact term="Sincronización">
           <span
             role="status"
@@ -334,29 +355,34 @@ function Destination({
             )}
           >
             {broken && <TriangleAlert className="size-3" aria-hidden />}
-            {SYNC_STATUS_LABELS[sync.status]}
+            {pending ? 'En cola…' : SYNC_STATUS_LABELS[sync.status]}
           </span>
         </Fact>
-      </dl>
+        {link?.syncedAt && (
+          <Fact term="Exportada">
+            v{link.syncedVersion} · {formatTimestamp(link.syncedAt)}
+          </Fact>
+        )}
+        {target && (
+          <Fact term="Ruta sugerida en el destino">
+            <span className="break-all font-mono">{target}</span>
+          </Fact>
+        )}
+      </Facts>
       {link?.message && <p className="text-[11px] text-warning">{link.message}</p>}
-      {failed && last.error && <p className="text-[11px] text-destructive">{last.error}</p>}
+      {failed && (
+        <p className="text-[11px] text-destructive">
+          Falló la última operación{last.error ? `: ${last.error}` : '.'}
+        </p>
+      )}
       {pending && !sync.workerOnline && (
         <p className="text-[11px] text-warning">El worker no responde.</p>
       )}
       {link?.externalHash && sync.enabled && (
-        <Button size="sm" className={cn(BUTTON, 'mt-1')} onClick={() => setDialog('compare')}>
+        <Button size="sm" className={cn(REVIEW_BUTTON, 'mt-1')} onClick={() => setDialog('compare')}>
           Resolver conflicto
         </Button>
       )}
     </>
-  );
-}
-
-function Fact({ term, children }: { term: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 gap-1">
-      <dt className="shrink-0 text-muted-foreground">{term}:</dt>
-      <dd className="min-w-0">{children}</dd>
-    </div>
   );
 }

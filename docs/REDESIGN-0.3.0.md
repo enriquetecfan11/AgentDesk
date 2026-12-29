@@ -24,11 +24,27 @@ selector **AgentDesk · Principal · Descartes**, arriba del explorador, cambia 
 
 | Zona | Contenido |
 |---|---|
-| Explorador (AgentDesk) | Búsqueda, filtros desplegables (colección, estado, ecosistema, agente, autoría, carpeta, categoría, etiqueta), nueva nota o plantilla, organizar/importar/exportar, bandeja de revisión y un árbol de carpetas con sus notas seguido de todas las notas |
+| Explorador (AgentDesk) | Búsqueda, filtros desplegables (colección, estado, ecosistema, agente, autoría, carpeta, categoría, etiqueta), nueva nota o plantilla, organizar/importar/exportar, bandeja de revisión, favoritas, recientes y un árbol de carpetas con sus notas, más «Sin carpeta» |
 | Explorador (vaults) | Búsqueda en este vault o en ambos, nota o carpeta nueva, propuestas de agentes y árbol de archivos |
 | Editor | Pestañas, una barra (ruta, guardado, modo, favorita, panel, más opciones) y el texto |
-| Barra de revisión | Estado, aprobar, pedir cambios, descartar (y exportar), exportar; vault, ruta, exportación y sincronización |
+| Barra de revisión | Estado, selector de destino y la acción que corresponde, pedir cambios; ubicación real, ruta y sincronización |
 | Panel derecho | **Propiedades**, **Actividad** y **Enlaces** |
+
+### Destino y acción principal
+
+El destino elegido solo decide qué botón se ofrece; no cambia nada hasta pulsarlo. Exportar abre
+antes el diálogo de ruta. Por defecto es el vault que ya tiene la nota o, si no hay, AgentDesk.
+
+| Estado | AgentDesk | Vault principal | Vault descartes |
+|---|---|---|---|
+| Borrador, cambios solicitados | Enviar a revisión | Aprobar y exportar | Descartar y exportar |
+| Pendiente, en revisión | Aprobar | Aprobar y exportar | Descartar y exportar |
+| Aprobada | — | Exportar | No disponible |
+| Descartada | Restaurar | Restaurar | Exportar a descartes |
+| Archivada | Restaurar | Restaurar | Restaurar |
+
+«Sin carpeta» sale del mismo listado paginado que el resto: con más de 100 notas puede hacer falta
+«Cargar más» para verlas todas.
 
 ### Timeline de Actividad
 

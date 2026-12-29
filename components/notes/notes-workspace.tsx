@@ -1,6 +1,15 @@
 'use client';
 
-import { FilePlus2, Loader2, Search, Upload, X } from 'lucide-react';
+import {
+  Clock,
+  FilePlus2,
+  Inbox,
+  Loader2,
+  Search,
+  Star,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -23,7 +32,7 @@ import {
   CollectionMenu,
   FolderNotes,
   NewNoteMenu,
-  ReviewInbox,
+  QuickAccess,
 } from '@/components/notes/note-explorer';
 import { FilterMenu, filterParams, type Filters } from '@/components/notes/note-filters';
 import { NoteImportDialog, type ImportSummary } from '@/components/notes/note-import-dialog';
@@ -657,22 +666,20 @@ export function NotesWorkspace({
     />
   );
 
-  const results = (
-    <>
-      {list(page.notes)}
-      {page.nextOffset !== null && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full text-xs"
-          disabled={listState === 'loading'}
-          onClick={() => void loadList(page.nextOffset!)}
-        >
-          Cargar más
-        </Button>
-      )}
-    </>
+  const more = page.nextOffset !== null && (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="w-full text-xs"
+      disabled={listState === 'loading'}
+      onClick={() => void loadList(page.nextOffset!)}
+    >
+      Cargar más
+    </Button>
   );
+  // Notes in a folder are listed by their folder, so each appears once.
+  const unfiled = page.notes.filter((note) => !note.folderId);
+  const inbox = (overview.counts.pending_review ?? 0) + (overview.counts.in_review ?? 0);
 
   const explorer = (
     <div className="flex h-full min-h-0 flex-1 flex-col">
@@ -723,11 +730,33 @@ export function NotesWorkspace({
             onExport={() => void exportVault()}
           />
         </div>
-        <ReviewInbox
-          count={(overview.counts.pending_review ?? 0) + (overview.counts.in_review ?? 0)}
-          active={filters.view === 'review'}
-          onClick={() => select(filters.view === 'review' ? {} : { view: 'review' })}
-        />
+        <div>
+          <QuickAccess
+            icon={Inbox}
+            label="Bandeja de revisión"
+            count={inbox}
+            highlight={inbox > 0}
+            active={filters.view === 'review'}
+            onClick={() => select(filters.view === 'review' ? {} : { view: 'review' })}
+          />
+          <QuickAccess
+            icon={Star}
+            label="Favoritas"
+            count={overview.favorites.length}
+            active={filters.collection === 'favorite'}
+            onClick={() =>
+              select(filters.collection === 'favorite' ? {} : { collection: 'favorite' })
+            }
+          />
+          <QuickAccess
+            icon={Clock}
+            label="Recientes"
+            title="Modificadas en los últimos 7 días"
+            count={overview.recent}
+            active={filters.collection === 'recent'}
+            onClick={() => select(filters.collection === 'recent' ? {} : { collection: 'recent' })}
+          />
+        </div>
       </div>
 
       <div className="flex items-center gap-1 border-y border-border px-1 py-0.5">
@@ -763,7 +792,10 @@ export function NotesWorkspace({
 
       <nav aria-label="Explorador de notas" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {filtering ? (
-          results
+          <>
+            {list(page.notes)}
+            {more}
+          </>
         ) : (
           <div className="space-y-2 py-1">
             <div className="px-1">
@@ -776,8 +808,14 @@ export function NotesWorkspace({
               />
             </div>
             <div className="px-1">
-              <Section id="explorer-notes" title="Todas las notas">
-                <div className="-mx-2">{results}</div>
+              <Section id="explorer-unfiled" title="Sin carpeta">
+                {unfiled.length > 0 && list(unfiled, true)}
+                {unfiled.length === 0 && page.nextOffset === null && (
+                  <p className="px-2 text-[11px] text-muted-foreground">
+                    {page.total === 0 ? emptyMessage : 'No hay notas sin carpeta.'}
+                  </p>
+                )}
+                {more}
               </Section>
             </div>
           </div>

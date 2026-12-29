@@ -5,10 +5,10 @@ import {
   Download,
   FilePlus2,
   Folder,
-  Inbox,
   LayoutTemplate,
   MoreHorizontal,
   Plus,
+  type LucideIcon,
   Settings2,
   Upload,
 } from 'lucide-react';
@@ -113,28 +113,38 @@ export function CollectionMenu({
   );
 }
 
-export function ReviewInbox({
+/** A collection one click away. */
+export function QuickAccess({
+  icon: Icon,
+  label,
+  title,
   count,
+  highlight,
   active,
   onClick,
 }: {
+  icon: LucideIcon;
+  label: string;
+  title?: string;
   count: number;
+  highlight?: boolean;
   active: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      aria-current={active ? 'true' : undefined}
+      title={title}
+      aria-pressed={active}
       onClick={onClick}
       className={cn(ROW, active && 'bg-muted font-medium')}
     >
-      <Inbox className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="min-w-0 flex-1 truncate">Bandeja de revisión</span>
+      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
       <span
         className={cn(
           'text-[11px] tabular-nums text-muted-foreground',
-          count > 0 && 'rounded-full bg-accent px-1.5 text-accent-foreground',
+          highlight && 'rounded-full bg-accent px-1.5 text-accent-foreground',
         )}
       >
         {count}
