@@ -15,7 +15,13 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 
 import { CreateMenu } from '@/components/shell/create-menu';
-import { isActive, NAV_GROUPS, type NavBadges, type NavItem } from '@/components/shell/nav';
+import {
+  isActive,
+  isItemActive,
+  NAV_GROUPS,
+  type NavBadges,
+  type NavItem,
+} from '@/components/shell/nav';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -84,9 +90,10 @@ export function TopNav({
   const { theme, setTheme } = useTheme();
 
   const count = (item: NavItem) => (item.badge ? (badges?.[item.badge] ?? 0) : 0);
-  const current = NAV_GROUPS.flatMap((group) => group.items).find((item) =>
-    isActive(pathname, item.href),
-  );
+  // A detail screen (Inbox, Hoy…) names itself rather than the item it hangs from.
+  const current = NAV_GROUPS.flatMap((group) => group.items)
+    .flatMap((item) => [...(item.also ?? []), item])
+    .find((page) => isActive(pathname, page.href));
   const settingsActive = isActive(pathname, '/settings');
   const title = current?.label ?? (settingsActive ? 'Ajustes' : 'AgentDesk');
 
@@ -113,9 +120,9 @@ export function TopNav({
       </Button>
 
       <Link
-        href="/inbox"
+        href="/"
         className="flex shrink-0 items-center gap-2 rounded-md px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:mr-3"
-        aria-label="AgentDesk, ir al Inbox"
+        aria-label="AgentDesk, ir a Inicio"
       >
         <span className="grid size-6 place-items-center rounded bg-accent text-[11px] font-bold text-accent-foreground">
           AD
@@ -131,7 +138,7 @@ export function TopNav({
       <nav aria-label="Secciones" className="hidden md:block">
         <ul className="flex items-center gap-0.5">
           {NAV_GROUPS.map((group) => {
-            const active = group.items.find((item) => isActive(pathname, item.href));
+            const active = group.items.find((item) => isItemActive(pathname, item));
             const total = group.items.reduce((sum, item) => sum + count(item), 0);
             const [first] = group.items;
 

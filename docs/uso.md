@@ -64,7 +64,7 @@ en jueves vence el lunes siguiente.
 | `Ctrl`/`⌘` + `K` | Paleta de comandos |
 | `C` | Captura rápida desde cualquier pantalla |
 | `?` | Ayuda de atajos |
-| `G` y después `I` `H` `U` `T` `P` `N` `V` `B` `R` `A` `S` | Ir a Inbox, Hoy, Próximas, Tareas, Proyectos, Notas, Aprobaciones, Agentes, Runs, Actividad, Ajustes |
+| `G` y después `O` `I` `H` `U` `T` `P` `N` `V` `B` `R` `A` `S` | Ir a Inicio, Inbox, Hoy, Próximas, Tareas, Proyectos, Notas, Aprobaciones, Agentes, Runs, Actividad, Ajustes |
 
 Los atajos de una sola letra se ignoran mientras escribes en un campo de texto, así que nunca
 te llevan a otra página a mitad de una frase.

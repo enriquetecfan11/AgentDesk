@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils';
 
 type Mode = 'task' | 'note' | 'delegation';
 
-const INICIO = ['/inbox', '/today', '/upcoming'];
+const INICIO = ['/', '/inbox', '/today', '/upcoming'];
 
 const MODES: { id: Mode; label: string; icon: LucideIcon }[] = [
   { id: 'task', label: 'Tarea', icon: ListTodo },

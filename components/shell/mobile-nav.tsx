@@ -4,7 +4,7 @@ import { Settings } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import { isActive, NAV_GROUPS, type NavBadges, type NavItem } from '@/components/shell/nav';
+import { isItemActive, NAV_GROUPS, type NavBadges, type NavItem } from '@/components/shell/nav';
 import { CountBadge } from '@/components/shell/top-nav';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
@@ -27,7 +27,7 @@ export function MobileNav({
   const pathname = usePathname();
 
   const link = (item: NavItem) => {
-    const active = isActive(pathname, item.href);
+    const active = isItemActive(pathname, item);
 
     return (
       <li key={item.href}>

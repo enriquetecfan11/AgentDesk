@@ -11,6 +11,7 @@ import { CAPTURE_EVENT, COMMAND_PALETTE_EVENT } from '@/lib/events';
 
 /** `g` followed by one of these letters jumps to a section. */
 const GO_TO: Record<string, string> = {
+  o: '/',
   i: '/inbox',
   h: '/today',
   u: '/upcoming',

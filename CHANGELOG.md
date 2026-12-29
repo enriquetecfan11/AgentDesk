@@ -18,7 +18,11 @@ Aplica las migraciones `0012_note_favorites` y `0013_vault_index` (solo añaden 
 
 ### Cambiado
 
-- Navegación global en una barra superior compacta, en lugar de la barra lateral.
+- Navegación global en una barra superior compacta, en lugar de la barra lateral: Inicio,
+  Proyectos (con Tareas y Tablero), Notas y Agentes (con Aprobaciones y Runs).
+- **Inicio** es la página principal (`/`): tareas de hoy, próximas e Inbox junto a decisiones
+  pendientes, ejecuciones, agentes, errores y actividad reciente. Inbox, Hoy, Próximas y Actividad
+  conservan sus rutas y se abren desde sus bloques.
 - Notas rediseñada: explorador, listado, editor con pestañas y vista dividida, y panel de
   propiedades por pestañas. Favoritas por usuario y orden por título, creación o modificación.
 - Notas y los dos vaults comparten un marco de explorador, editor y panel derecho opcional

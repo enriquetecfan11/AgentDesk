@@ -8,12 +8,17 @@
 ## Navegación global
 
 La barra lateral se sustituye por una barra superior (`components/shell/top-nav.tsx`):
-AgentDesk · Inicio · Trabajo · Notas · Agentes · Actividad · buscador · + Crear · Ajustes · usuario.
+AgentDesk · Inicio · Proyectos · Notas · Agentes · buscador · + Crear · Ajustes · usuario.
+
+- **Inicio** (`/`, `components/home/`) reúne Hoy, Próximas, Inbox, Mission Control (decisiones,
+  ejecuciones abiertas y agentes) y Observability (errores, ejecuciones terminadas y actividad).
+  Inbox, Hoy, Próximas y Actividad ya no están en el menú: se abren desde sus bloques, la paleta o
+  los atajos.
 
 - Los grupos se definen en `components/shell/nav.ts`.
 - El contador de aprobaciones aparece en «Agentes» y en «Aprobaciones».
 - En móvil, `mobile-nav.tsx` muestra las mismas secciones en un panel.
-- Ninguna ruta cambia. «Tablero» se añade a «Ir a» en la paleta.
+- Las rutas existentes no cambian. «Tablero» se añade a «Ir a» en la paleta.
 - Identidad sin cambios: mismos tokens, colores y logotipo.
 
 ## Notas

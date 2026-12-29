@@ -124,8 +124,17 @@ function truncate(value: string, max: number): string {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
-/** The timeline of Actividad, also used by the tab of each project. */
-export function ActivityFeed({ entries }: { entries: ActivityDTO[] }) {
+/**
+ * The timeline of Actividad, also used by the tab of each project and, in its
+ * compact form, by Inicio.
+ */
+export function ActivityFeed({
+  entries,
+  compact = false,
+}: {
+  entries: ActivityDTO[];
+  compact?: boolean;
+}) {
   return (
     <ol className="space-y-0">
       {entries.map((entry, index) => {
@@ -138,17 +147,18 @@ export function ActivityFeed({ entries }: { entries: ActivityDTO[] }) {
             <div className="flex flex-col items-center">
               <span
                 className={cn(
-                  'grid size-7 shrink-0 place-items-center rounded-full border bg-card',
+                  'grid shrink-0 place-items-center rounded-full border bg-card',
+                  compact ? 'size-5' : 'size-7',
                   entry.actorType === 'agent' ? 'border-accent/40' : 'border-border',
                 )}
               >
-                <Icon className="size-3.5 text-muted-foreground" />
+                <Icon className={cn('text-muted-foreground', compact ? 'size-3' : 'size-3.5')} />
               </span>
               {index < entries.length - 1 && <span className="w-px flex-1 bg-border" />}
             </div>
 
-            <div className="min-w-0 flex-1 pb-5 pt-0.5">
-              <p className="text-sm">
+            <div className={cn('min-w-0 flex-1', compact ? 'pb-2' : 'pb-5 pt-0.5')}>
+              <p className={cn('break-words', compact ? 'text-xs' : 'text-sm')}>
                 <span className="font-medium">{entry.actorName}</span>{' '}
                 <span className="text-muted-foreground">{label}</span>
                 {detail && <span className="text-muted-foreground"> «{detail}»</span>}

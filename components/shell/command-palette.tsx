@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   CalendarDays,
   FolderKanban,
+  House,
   Inbox,
   Keyboard,
   ListChecks,
@@ -39,6 +40,7 @@ import { api } from '@/lib/api-client';
 import type { ProjectDTO, TaskDTO } from '@/lib/types';
 
 export const NAVIGATION: { href: string; label: string; icon: LucideIcon; keys?: string }[] = [
+  { href: '/', label: 'Inicio', icon: House, keys: 'G O' },
   { href: '/inbox', label: 'Inbox', icon: Inbox, keys: 'G I' },
   { href: '/today', label: 'Hoy', icon: CalendarCheck, keys: 'G H' },
   { href: '/upcoming', label: 'Próximas', icon: CalendarDays, keys: 'G U' },

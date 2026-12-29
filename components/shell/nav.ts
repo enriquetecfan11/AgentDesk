@@ -1,10 +1,7 @@
 import {
-  Activity,
   Bot,
-  CalendarCheck,
-  CalendarDays,
   FolderKanban,
-  Inbox,
+  House,
   ListChecks,
   NotebookPen,
   PlayCircle,
@@ -21,6 +18,8 @@ export type NavItem = {
   icon: LucideIcon;
   /** Name of a counter shown as a badge; the number comes from the layout. */
   badge?: keyof NavBadges;
+  /** Detail screens without a menu entry of their own that belong to this item. */
+  also?: { href: string; label: string }[];
 };
 
 /** A group with several items opens a menu; with one, it is a direct link. */
@@ -29,20 +28,28 @@ export type NavGroup = { label: string; icon: LucideIcon; items: NavItem[] };
 export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Inicio',
-    icon: Inbox,
+    icon: House,
     items: [
-      { href: '/inbox', label: 'Inbox', icon: Inbox },
-      { href: '/today', label: 'Hoy', icon: CalendarCheck },
-      { href: '/upcoming', label: 'Próximas', icon: CalendarDays },
+      {
+        href: '/',
+        label: 'Inicio',
+        icon: House,
+        also: [
+          { href: '/inbox', label: 'Inbox' },
+          { href: '/today', label: 'Hoy' },
+          { href: '/upcoming', label: 'Próximas' },
+          { href: '/activity', label: 'Actividad' },
+        ],
+      },
     ],
   },
   {
-    label: 'Trabajo',
-    icon: ListChecks,
+    label: 'Proyectos',
+    icon: FolderKanban,
     items: [
+      { href: '/projects', label: 'Proyectos', icon: FolderKanban },
       { href: '/tasks', label: 'Tareas', icon: ListChecks },
       { href: '/board', label: 'Tablero', icon: SquareKanban },
-      { href: '/projects', label: 'Proyectos', icon: FolderKanban },
     ],
   },
   {
@@ -59,12 +66,10 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/runs', label: 'Runs', icon: PlayCircle },
     ],
   },
-  {
-    label: 'Actividad',
-    icon: Activity,
-    items: [{ href: '/activity', label: 'Actividad', icon: Activity }],
-  },
 ];
 
 export const isActive = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);
+
+export const isItemActive = (pathname: string, item: NavItem) =>
+  isActive(pathname, item.href) || (item.also?.some((page) => isActive(pathname, page.href)) ?? false);
