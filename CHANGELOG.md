@@ -23,6 +23,11 @@ Aplica las migraciones `0012_note_favorites` y `0013_vault_index` (solo añaden 
   desplegable. La revisión se hace sobre la nota eligiendo el destino (AgentDesk o un vault), con la
   ubicación real y la sincronización a la vista. Favoritas y Recientes son accesos rápidos.
 - Un archivo dentro de `trash/` deja de representar a su nota sincronizada.
+- Agentes: listado compacto por ecosistemas con filtros, contadores y acciones por agente; ficha con
+  pestañas Resumen, Conexión, Permisos, Actividad y Ajustes. Habilitado, acceso autorizado y
+  credenciales activas se muestran por separado.
+- El botón «Capturar» pasa a ser «+ Crear» (captura rápida, tarea, nota, proyecto y agente).
+- La captura rápida tiene su propio modal, con lo entendido campo a campo.
 
 ### Corregido
 

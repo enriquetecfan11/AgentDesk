@@ -29,19 +29,30 @@ import type { DelegationDTO } from '@/lib/types';
 
 const NO_TASK = '__none__';
 
-/** Hands work to an agent, optionally tied to a task. */
+export type DelegateTask = { id: string; title: string; status: string };
+
+/**
+ * Hands work to an agent, optionally tied to a task. With `open` it is driven by
+ * the caller; without it, it brings its own button.
+ */
 export function DelegateDialog({
   agentId,
   agentName,
   tasks,
   onCreated,
+  open: controlled,
+  onOpenChange,
 }: {
   agentId: string;
   agentName: string;
-  tasks: { id: string; title: string; status: string }[];
+  tasks: DelegateTask[];
   onCreated: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const setOpen = onOpenChange ?? setOwn;
   const [taskId, setTaskId] = useState<string>(NO_TASK);
   const [title, setTitle] = useState('');
   const [instructions, setInstructions] = useState('');
@@ -87,10 +98,12 @@ export function DelegateDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-      <Button size="sm" className="h-7 gap-1.5 px-2 text-xs" onClick={() => setOpen(true)}>
-        <Send className="size-3.5" />
-        Delegar
-      </Button>
+      {controlled === undefined && (
+        <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setOpen(true)}>
+          <Send className="size-3.5" />
+          Delegar
+        </Button>
+      )}
 
       <DialogContent className="max-w-md">
         <DialogHeader>

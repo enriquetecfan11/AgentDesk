@@ -27,11 +27,14 @@ export function AgentPlacementFields({
   groups,
   value,
   onChange,
+  showDirectAccess = true,
 }: {
   idPrefix: string;
   groups: AgentGroupDTO[];
   value: AgentPlacement;
   onChange: (value: AgentPlacement) => void;
+  /** The agent page edits access on its own tab. */
+  showDirectAccess?: boolean;
 }) {
   return (
     <>
@@ -69,19 +72,21 @@ export function AgentPlacementFields({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <Label htmlFor={`${idPrefix}-direct`}>Acceso directo (MCP/API)</Label>
-          <p className="text-[11px] text-muted-foreground">
-            Sin él, el agente queda solo registrado y sus tokens no funcionan.
-          </p>
+      {showDirectAccess && (
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <Label htmlFor={`${idPrefix}-direct`}>Acceso directo (MCP/API)</Label>
+            <p className="text-[11px] text-muted-foreground">
+              Sin él, el agente queda solo registrado y sus tokens no funcionan.
+            </p>
+          </div>
+          <Switch
+            id={`${idPrefix}-direct`}
+            checked={value.directAccess}
+            onCheckedChange={(directAccess) => onChange({ ...value, directAccess })}
+          />
         </div>
-        <Switch
-          id={`${idPrefix}-direct`}
-          checked={value.directAccess}
-          onCheckedChange={(directAccess) => onChange({ ...value, directAccess })}
-        />
-      </div>
+      )}
     </>
   );
 }

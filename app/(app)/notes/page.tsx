@@ -17,9 +17,9 @@ export const dynamic = 'force-dynamic';
 export default async function NotesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ note?: string }>;
+  searchParams: Promise<{ note?: string; nueva?: string }>;
 }) {
-  const { note } = await searchParams;
+  const { note, nueva } = await searchParams;
   const user = await requireUser();
   const [page, overview, organization, projects, agents, groups] = await Promise.all([
     listNotesPage(HUMAN_VIEWER),
@@ -40,6 +40,7 @@ export default async function NotesPage({
         agents={agents}
         groups={groups}
         initialNoteId={note}
+        createOnOpen={nueva === '1'}
       />
     </div>
   );

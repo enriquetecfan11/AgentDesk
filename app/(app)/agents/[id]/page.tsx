@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { z } from 'zod';
 
 import { AgentDetail } from '@/components/agents/agent-detail';
+import { AGENT_TABS } from '@/lib/agent-tabs';
 import { getBaseUrl } from '@/lib/base-url';
 import { listAgentGroups } from '@/lib/domain/agent-groups';
 import { getAgent, listTokens } from '@/lib/domain/agents';
@@ -11,9 +12,16 @@ import { listTasks } from '@/lib/domain/tasks';
 
 export const dynamic = 'force-dynamic';
 
-/** Ficha de un agente: tokens, delegaciones y runs, todo en una pantalla. */
-export default async function AgentPage({ params }: { params: Promise<{ id: string }> }) {
+/** Ficha de un agente, por pestañas; `?tab=` abre una en concreto. */
+export default async function AgentPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { id } = await params;
+  const { tab } = await searchParams;
   if (!z.uuid().safeParse(id).success) notFound();
 
   const agent = await getAgent(id);
@@ -41,6 +49,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
       // Only the fields the "delegate" dialog needs; the DTO is heavy.
       tasks={tasks.map((task) => ({ id: task.id, title: task.title, status: task.status }))}
       baseUrl={baseUrl}
+      initialTab={AGENT_TABS.find((candidate) => candidate === tab) ?? 'resumen'}
     />
   );
 }

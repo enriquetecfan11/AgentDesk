@@ -8,6 +8,7 @@
 
 export const COMMAND_PALETTE_EVENT = 'agentdesk:command-palette';
 export const CAPTURE_EVENT = 'agentdesk:capture';
+export const NEW_NOTE_EVENT = 'agentdesk:new-note';
 
 function dispatch(name: string) {
   if (typeof window === 'undefined') return;
@@ -19,7 +20,12 @@ export function openCommandPalette() {
   dispatch(COMMAND_PALETTE_EVENT);
 }
 
-/** Opens the palette in capture mode (same as pressing `c`). */
+/** Opens quick capture (same as pressing `c`). */
 export function openCapture() {
   dispatch(CAPTURE_EVENT);
+}
+
+/** Asks the notes screen, when it is the one showing, for a blank note. */
+export function requestNewNote() {
+  dispatch(NEW_NOTE_EVENT);
 }

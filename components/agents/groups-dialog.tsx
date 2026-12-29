@@ -14,14 +14,16 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api-client';
-import type { AgentGroupDTO } from '@/lib/types';
+import type { AgentDTO, AgentGroupDTO } from '@/lib/types';
 
 /** Create, rename, reorder and delete the folders of the agents screen. */
 export function GroupsDialog({
   groups,
+  agents,
   onChanged,
 }: {
   groups: AgentGroupDTO[];
+  agents: AgentDTO[];
   onChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -84,11 +86,12 @@ export function GroupsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <ul className="space-y-2">
+        <ul className="divide-y divide-border">
           {groups.map((group, index) => (
             <GroupRow
               key={group.id}
               group={group}
+              members={agents.filter((agent) => agent.groupId === group.id).length}
               busy={busy}
               onRename={(next) =>
                 void run(() => api.patch(`/api/agent-groups/${group.id}`, { name: next }))
@@ -123,6 +126,7 @@ export function GroupsDialog({
 
 function GroupRow({
   group,
+  members,
   busy,
   onRename,
   onUp,
@@ -130,6 +134,7 @@ function GroupRow({
   onDelete,
 }: {
   group: AgentGroupDTO;
+  members: number;
   busy: boolean;
   onRename: (name: string) => void;
   onUp?: () => void;
@@ -140,7 +145,7 @@ function GroupRow({
   const changed = name.trim().length > 0 && name.trim() !== group.name;
 
   return (
-    <li>
+    <li className="py-1">
       <form
         className="flex items-center gap-1"
         onSubmit={(event) => {
@@ -153,19 +158,26 @@ function GroupRow({
           onChange={(event) => setName(event.target.value)}
           aria-label={`Nombre del grupo ${group.name}`}
           maxLength={60}
+          className="h-8 min-w-0 text-xs"
         />
+        <span
+          className="w-8 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground"
+          title="Agentes en el grupo"
+        >
+          {members}
+        </span>
         {changed && (
-          <Button type="submit" size="icon" variant="ghost" disabled={busy} aria-label="Guardar nombre">
+          <Button type="submit" size="icon" variant="ghost" className="size-8 shrink-0" disabled={busy} aria-label="Guardar nombre">
             <Check className="size-4" />
           </Button>
         )}
-        <Button type="button" size="icon" variant="ghost" disabled={busy || !onUp} onClick={onUp} aria-label={`Subir ${group.name}`}>
+        <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" disabled={busy || !onUp} onClick={onUp} aria-label={`Subir ${group.name}`}>
           <ArrowUp className="size-4" />
         </Button>
-        <Button type="button" size="icon" variant="ghost" disabled={busy || !onDown} onClick={onDown} aria-label={`Bajar ${group.name}`}>
+        <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" disabled={busy || !onDown} onClick={onDown} aria-label={`Bajar ${group.name}`}>
           <ArrowDown className="size-4" />
         </Button>
-        <Button type="button" size="icon" variant="ghost" disabled={busy} onClick={onDelete} aria-label={`Eliminar ${group.name}`}>
+        <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" disabled={busy} onClick={onDelete} aria-label={`Eliminar ${group.name}`}>
           <Trash2 className="size-4" />
         </Button>
       </form>

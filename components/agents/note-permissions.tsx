@@ -40,7 +40,7 @@ export function NotePermissions({
   }
 
   return (
-    <section className="space-y-2 rounded-lg border border-border bg-card p-3">
+    <section className="space-y-2 rounded-md border border-border bg-card p-3">
       <div>
         <h2 className="text-sm font-medium">Permisos de notas</h2>
         <p className="text-[11px] text-muted-foreground">

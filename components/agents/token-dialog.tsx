@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Copy, KeyRound, Loader2, Plus, TriangleAlert } from 'lucide-react';
+import { Check, ChevronRight, Copy, KeyRound, Loader2, Plus, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -147,7 +147,7 @@ export function NewTokenDialog({
       <Button
         size="sm"
         variant="outline"
-        className="h-7 gap-1.5 px-2 text-xs"
+        className="h-8 gap-1.5 text-xs"
         onClick={() => {
           setScopes(defaults);
           setOpen(true);
@@ -179,65 +179,69 @@ export function NewTokenDialog({
                 />
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label>Scopes</Label>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 px-2 text-[11px] text-muted-foreground"
-                    onClick={() =>
-                      setScopes(
-                        scopes.length === available.length ? [] : available,
-                      )
-                    }
-                  >
-                    {scopes.length === available.length ? 'Quitar todos' : 'Seleccionar todos'}
-                  </Button>
-                </div>
+              <details className="group rounded-md border border-border">
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-xs">
+                  <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-open:rotate-90" />
+                  <span className="font-medium">Scopes</span>
+                  <span className="ml-auto text-muted-foreground">
+                    {scopes.length} de {available.length} seleccionados
+                  </span>
+                </summary>
+                <div className="space-y-2 border-t border-border p-2">
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-[11px] text-muted-foreground"
+                      onClick={() => setScopes(scopes.length === available.length ? [] : available)}
+                    >
+                      {scopes.length === available.length ? 'Quitar todos' : 'Seleccionar todos'}
+                    </Button>
+                  </div>
 
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {SCOPE_GROUPS.map((group) => ({
-                    ...group,
-                    scopes: group.scopes.filter((scope) => available.includes(scope)),
-                  }))
-                    .filter((group) => group.scopes.length > 0)
-                    .map((group) => (
-                    <fieldset key={group.area} className="rounded-md border border-border p-2">
-                      <legend className="px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                        {group.label}
-                      </legend>
-                      <div className="space-y-1.5">
-                        {group.scopes.map((scope) => (
-                          <div key={scope} className="flex items-start gap-2">
-                            <Checkbox
-                              id={`scope-${scope}`}
-                              checked={scopes.includes(scope)}
-                              onCheckedChange={(checked) => toggleScope(scope, checked === true)}
-                              className="mt-0.5"
-                            />
-                            <Label
-                              htmlFor={`scope-${scope}`}
-                              className="text-xs font-normal leading-tight"
-                            >
-                              {scopeLabel(scope)}
-                              <span className="ml-1 font-mono text-[10px] text-muted-foreground">
-                                {scope}
-                              </span>
-                            </Label>
-                          </div>
-                        ))}
-                      </div>
-                    </fieldset>
-                  ))}
-                </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {SCOPE_GROUPS.map((group) => ({
+                      ...group,
+                      scopes: group.scopes.filter((scope) => available.includes(scope)),
+                    }))
+                      .filter((group) => group.scopes.length > 0)
+                      .map((group) => (
+                      <fieldset key={group.area} className="rounded-md border border-border p-2">
+                        <legend className="px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                          {group.label}
+                        </legend>
+                        <div className="space-y-1.5">
+                          {group.scopes.map((scope) => (
+                            <div key={scope} className="flex items-start gap-2">
+                              <Checkbox
+                                id={`scope-${scope}`}
+                                checked={scopes.includes(scope)}
+                                onCheckedChange={(checked) => toggleScope(scope, checked === true)}
+                                className="mt-0.5"
+                              />
+                              <Label
+                                htmlFor={`scope-${scope}`}
+                                className="text-xs font-normal leading-tight"
+                              >
+                                {scopeLabel(scope)}
+                                <span className="ml-1 font-mono text-[10px] text-muted-foreground">
+                                  {scope}
+                                </span>
+                              </Label>
+                            </div>
+                          ))}
+                        </div>
+                      </fieldset>
+                    ))}
+                  </div>
 
-                <p className="text-[11px] text-muted-foreground">
-                  Escribir implica leer: <code className="font-mono">tasks:write</code> ya incluye
-                  <code className="font-mono"> tasks:read</code>.
-                </p>
-              </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Escribir implica leer: <code className="font-mono">tasks:write</code> ya incluye
+                    <code className="font-mono"> tasks:read</code>.
+                  </p>
+                </div>
+              </details>
             </div>
 
             <DialogFooter>

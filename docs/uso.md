@@ -29,7 +29,9 @@ El proyecto se busca, no se inventa: si `#wazuh` no existe, la tarea se guarda s
 la respuesta incluye un aviso en `notes`. Las etiquetas sí se crean sobre la marcha, porque son
 planas y baratas; un proyecto es un contenedor que se cura a mano.
 
-La caja muestra en vivo lo que ha entendido antes de guardar la tarea.
+La caja muestra en vivo lo que ha entendido antes de guardar la tarea. Con `C` (o **+ Crear →
+Captura rápida**) se abre un modal que lo desglosa campo a campo. El mismo botón **+ Crear** abre
+los formularios de tarea, proyecto y agente, y crea una nota en blanco.
 
 ```bash
 curl -s -b cookies.txt -X POST http://192.168.1.50:3000/api/capture \
@@ -62,8 +64,7 @@ Los atajos de una sola letra se ignoran mientras escribes en un campo de texto, 
 te llevan a otra página a mitad de una frase.
 
 La paleta (`⌘K`) hace tres cosas: busca tareas y proyectos en el servidor, navega y ejecuta
-acciones (tema, cerrar sesión, ayuda). Si en lugar de buscar escribes una frase y pulsas Intro,
-crea la tarea con la misma gramática de la captura rápida.
+acciones (tema, cerrar sesión, ayuda). «Nueva tarea» abre la captura rápida.
 
 ---
 

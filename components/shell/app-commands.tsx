@@ -3,7 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
-import { CommandPalette, NAVIGATION, type PaletteMode } from '@/components/shell/command-palette';
+import { CaptureDialog } from '@/components/capture/capture-dialog';
+import { CommandPalette, NAVIGATION } from '@/components/shell/command-palette';
 import { ShortcutHelp } from '@/components/shell/shortcut-help';
 import { api } from '@/lib/api-client';
 import { CAPTURE_EVENT, COMMAND_PALETTE_EVENT } from '@/lib/events';
@@ -50,18 +51,17 @@ export function AppCommands() {
   const router = useRouter();
 
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<PaletteMode>('command');
+  const [capturing, setCapturing] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
   const startCapture = useCallback(() => {
-    setMode('capture');
-    setOpen(true);
+    setOpen(false);
+    setCapturing(true);
   }, []);
 
   // Buttons elsewhere in the shell ask for the palette through window events.
   useEffect(() => {
     function openPalette() {
-      setMode('command');
       setOpen(true);
     }
 
@@ -82,13 +82,13 @@ export function AppCommands() {
       // Cmd/Ctrl+K works everywhere, including from inside a text field.
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        setMode('command');
+        setCapturing(false);
         setOpen((current) => !current);
         return;
       }
 
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (open || helpOpen) return;
+      if (open || helpOpen || capturing) return;
       if (isTyping(event.target)) return;
 
       if (event.key === '?') {
@@ -129,7 +129,7 @@ export function AppCommands() {
       window.removeEventListener('keydown', onKeyDown);
       clearTimeout(timer);
     };
-  }, [open, helpOpen, router, startCapture]);
+  }, [open, helpOpen, capturing, router, startCapture]);
 
   async function signOut() {
     setOpen(false);
@@ -142,15 +142,13 @@ export function AppCommands() {
     <>
       <CommandPalette
         open={open}
-        mode={mode}
         onOpenChange={setOpen}
-        onStartCapture={() => {
-          setMode('capture');
-          setOpen(true);
-        }}
+        onStartCapture={startCapture}
         onShowShortcuts={() => setHelpOpen(true)}
         onSignOut={() => void signOut()}
       />
+
+      <CaptureDialog open={capturing} onOpenChange={setCapturing} />
 
       <ShortcutHelp
         open={helpOpen}

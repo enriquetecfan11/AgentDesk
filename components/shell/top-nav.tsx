@@ -6,7 +6,6 @@ import {
   Menu,
   Monitor,
   Moon,
-  Plus,
   Search,
   Settings,
   Sun,
@@ -15,6 +14,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 
+import { CreateMenu } from '@/components/shell/create-menu';
 import { isActive, NAV_GROUPS, type NavBadges, type NavItem } from '@/components/shell/nav';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,7 +28,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { api } from '@/lib/api-client';
-import { openCapture, openCommandPalette } from '@/lib/events';
+import { openCommandPalette } from '@/lib/events';
 import { cn } from '@/lib/utils';
 
 const ITEM = cn(
@@ -209,16 +209,7 @@ export function TopNav({
           </kbd>
         </button>
 
-        <Button
-          size="sm"
-          onClick={openCapture}
-          className="h-8 w-9 gap-1.5 bg-accent px-0 text-accent-foreground hover:bg-accent/90 xl:w-auto xl:px-3"
-          aria-label="Captura rápida"
-          title="Captura rápida (C)"
-        >
-          <Plus className="size-4" />
-          <span className="hidden text-xs xl:inline">Capturar</span>
-        </Button>
+        <CreateMenu />
 
         <Link
           href="/settings"

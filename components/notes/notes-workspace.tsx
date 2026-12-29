@@ -57,6 +57,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useStored } from '@/hooks/use-stored';
 import { api, type ApiError } from '@/lib/api-client';
+import { NEW_NOTE_EVENT } from '@/lib/events';
 import type { NoteAction } from '@/lib/notes/lifecycle';
 import { normalizeTitle } from '@/lib/notes/wikilinks';
 import type {
@@ -92,6 +93,7 @@ export function NotesWorkspace({
   agents,
   groups,
   initialNoteId,
+  createOnOpen = false,
 }: {
   initialPage: ListPage;
   initialOverview: NoteOverviewDTO;
@@ -100,6 +102,8 @@ export function NotesWorkspace({
   agents: AgentDTO[];
   groups: AgentGroupDTO[];
   initialNoteId?: string;
+  /** Arrived from «+ Crear»: start a blank note once. */
+  createOnOpen?: boolean;
 }) {
   const [page, setPage] = useState(initialPage);
   const [overview, setOverview] = useState(initialOverview);
@@ -496,6 +500,20 @@ export function NotesWorkspace({
     },
     [writeNote],
   );
+
+  // «+ Crear → Nota», from this screen or on the way to it.
+  useEffect(() => {
+    const onRequest = () => void createNote();
+    window.addEventListener(NEW_NOTE_EVENT, onRequest);
+    return () => window.removeEventListener(NEW_NOTE_EVENT, onRequest);
+  }, [createNote]);
+
+  const createdOnOpen = useRef(false);
+  useEffect(() => {
+    if (!ready || !createOnOpen || createdOnOpen.current) return;
+    createdOnOpen.current = true;
+    void createNote();
+  }, [ready, createOnOpen, createNote]);
 
   // Reopen the note that was on screen last time, unless the address names one.
   useEffect(() => {

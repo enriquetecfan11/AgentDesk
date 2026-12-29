@@ -8,7 +8,7 @@
 ## Navegación global
 
 La barra lateral se sustituye por una barra superior (`components/shell/top-nav.tsx`):
-AgentDesk · Inicio · Trabajo · Notas · Agentes · Actividad · buscador · Capturar · Ajustes · usuario.
+AgentDesk · Inicio · Trabajo · Notas · Agentes · Actividad · buscador · + Crear · Ajustes · usuario.
 
 - Los grupos se definen en `components/shell/nav.ts`.
 - El contador de aprobaciones aparece en «Agentes» y en «Aprobaciones».
@@ -78,6 +78,22 @@ Limitaciones, sin datos inventados para cubrirlas:
 | `Ctrl Alt N` · `W` · `←` `→` | Nueva nota · cerrar pestaña · cambiar de pestaña |
 | `Ctrl Alt B` · `I` | Explorador · panel derecho |
 
+## Agentes, «+ Crear» y captura (fase 3.2)
+
+Solo interfaz: mismos datos, endpoints y permisos.
+
+- **Listado:** filas agrupadas por ecosistema (grupo de agentes), búsqueda, filtros de estado,
+  ecosistema, acceso y credenciales, contadores y menú por agente.
+- **Ficha:** Resumen, Conexión (tokens, MCP/REST), Permisos (acceso, notas, scopes por token),
+  Actividad (delegaciones y runs) y Ajustes. `?tab=` abre una pestaña.
+- **Tres estados distintos:** agente habilitado (`status`), acceso autorizado (`directAccess`) y
+  credenciales activas (tokens sin revocar ni caducar). No se muestra estado de conexión: solo el
+  último uso de cada token. «En pausa» no invalida los tokens; archivado o sin acceso, sí.
+- **+ Crear** (`components/shell/create-menu.tsx`): captura, tarea, nota, proyecto y agente. La nota
+  no tiene formulario: se crea en blanco en Notas (`/notes?nueva=1`).
+- **Captura rápida** (`components/capture/capture-dialog.tsx`): sale de la paleta a un modal propio.
+  El parser y la caja de Inbox y Hoy no cambian.
+
 ## Persistencia y API
 
 - **Migración `0012_note_favorites`.** Tabla `note_favorites (user_id, note_id)`, solo aditiva. Se
@@ -92,3 +108,7 @@ Limitaciones, sin datos inventados para cubrirlas:
 El marco de tres zonas, la barra de revisión y el timeline **no se han compilado, probado ni abierto en
 el navegador**, y las capturas de `screenshots/0.3.0/` son anteriores a ellos. Tampoco se han repasado a mano todas las rutas en escritorio, tablet y móvil, ni los
 atajos, pestañas y borradores de las notas de AgentDesk.
+
+La fase 3.2 (Agentes, «+ Crear» y captura) tampoco se ha compilado, probado ni abierto. Queda:
+`npm run build`, los tests y un recorrido en ambos temas y en móvil (filtros, pestañas, crear agente y
+token, delegar, las cinco entradas de «+ Crear» y la tecla `C`).
