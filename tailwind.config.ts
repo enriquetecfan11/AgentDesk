@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss';
+import plugin from 'tailwindcss/plugin';
 
 const config: Config = {
   darkMode: ['class'],
@@ -85,6 +86,15 @@ const config: Config = {
       },
     },
   },
-  plugins: [require('tailwindcss-animate')],
+  plugins: [
+    // Inicio fits the viewport only where there is room for it; below that it
+    // scrolls. `tall` shows a few more rows on big screens. Variants rather than
+    // `screens`, which would switch off `max-*`; `:root` lets them win over `lg:`.
+    plugin(({ addVariant }) => {
+      addVariant('fit', '@media (min-width: 1200px) and (min-height: 700px) { :root & }');
+      addVariant('tall', '@media (min-width: 1200px) and (min-height: 940px) { :root & }');
+    }),
+    require('tailwindcss-animate'),
+  ],
 };
 export default config;

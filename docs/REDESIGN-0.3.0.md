@@ -10,10 +10,11 @@
 La barra lateral se sustituye por una barra superior (`components/shell/top-nav.tsx`):
 AgentDesk · Inicio · Proyectos · Notas · Agentes · buscador · + Crear · Ajustes · usuario.
 
-- **Inicio** (`/`, `components/home/`) reúne Hoy, Próximas, Inbox, Mission Control (decisiones,
-  ejecuciones abiertas y agentes) y Observability (errores, ejecuciones terminadas y actividad).
-  Inbox, Hoy, Próximas y Actividad ya no están en el menú: se abren desde sus bloques, la paleta o
-  los atajos.
+- **Inicio** (`/`, `components/home/`) es una rejilla: «Mi trabajo» (Hoy, Próximas, Inbox),
+  «Requiere atención» y Agentes arriba; actividad reciente y observabilidad (errores y runs) abajo.
+  Desde 1200×700 ocupa la pantalla sin scroll global; si algo no cabe, se desplaza el panel. Desde
+  940 px de alto muestra más filas. Inbox, Hoy, Próximas y Actividad ya no están en el menú: se
+  abren desde sus paneles, la paleta o los atajos.
 
 - Los grupos se definen en `components/shell/nav.ts`.
 - El contador de aprobaciones aparece en «Agentes» y en «Aprobaciones».

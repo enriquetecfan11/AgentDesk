@@ -2,45 +2,50 @@
 
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Zap } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 
-import { HomeBlock, HomeEmpty } from '@/components/home/home-block';
+import { HomePanel, PanelEmpty, PanelLink } from '@/components/home/home-panel';
 import { TaskRow } from '@/components/tasks/task-row';
 import type { QuickAction } from '@/components/tasks/task-row-actions';
-import { groupTasks, TaskSections } from '@/components/tasks/task-sections';
 import { useTaskDetail } from '@/components/tasks/use-task-detail';
 import { useTasks } from '@/components/tasks/use-tasks';
-import { Button } from '@/components/ui/button';
 import { OPEN_TASK_STATUSES } from '@/lib/constants';
 import { todayIso } from '@/lib/dates';
-import { openCapture } from '@/lib/events';
 import type { LabelDTO, ProjectDTO, TaskDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-const UPCOMING_SHOWN = 8;
-const INBOX_SHOWN = 5;
+const ROWS = 7;
+const TALL_ROWS = 10;
+
+type Tab = 'today' | 'upcoming' | 'inbox';
+
+/** Date, then time inside the day, then the manual order. */
+const byDue = (a: TaskDTO, b: TaskDTO) =>
+  a.dueDate!.localeCompare(b.dueDate!) ||
+  (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99') ||
+  a.sortOrder - b.sortOrder;
 
 /**
- * The frame of Inicio: the summary, the task blocks and the task panel.
+ * The frame of Inicio: the counters, the grid, «Mi trabajo» and the task panel.
+ * The other panels arrive rendered from the server.
  *
- * One task collection feeds the three blocks, split by the same rules as Hoy,
+ * One task collection feeds the three tabs, split by the same rules as Hoy,
  * Próximas and Inbox, so re-dating a task moves it from one to another at once.
  */
 export function HomeView({
   initialTasks,
   projects,
   labels,
-  decisionCount,
+  attentionCount,
   activeRunCount,
-  sidebar,
+  panels,
 }: {
   initialTasks: TaskDTO[];
   projects: ProjectDTO[];
   labels: LabelDTO[];
-  decisionCount: number;
+  attentionCount: number;
   activeRunCount: number;
-  sidebar: ReactNode;
+  panels: ReactNode;
 }) {
   const { tasks, update, remove } = useTasks(initialTasks);
   const {
@@ -50,150 +55,219 @@ export function HomeView({
     remove: handleDelete,
     detail,
   } = useTaskDetail({ tasks, projects, labels, update, remove });
+  const [tab, setTab] = useState<Tab>('today');
 
   const today = todayIso();
   const isOpen = (task: TaskDTO) => OPEN_TASK_STATUSES.includes(task.status);
+  const opened = tasks.filter(isOpen);
 
-  const daily = tasks.filter(
-    (task) =>
-      task.dueDate !== null && task.dueDate <= today && (isOpen(task) || task.status === 'done'),
-  );
-  const upcoming = tasks
-    .filter((task) => isOpen(task) && task.dueDate !== null && task.dueDate > today)
-    .sort(
-      (a, b) =>
-        a.dueDate!.localeCompare(b.dueDate!) ||
-        (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99') ||
-        a.sortOrder - b.sortOrder,
-    );
-  const inbox = tasks
-    .filter((task) => isOpen(task) && !task.dueDate && !task.projectId)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // Overdue first: they are the oldest dates.
+  const daily = opened.filter((task) => task.dueDate !== null && task.dueDate <= today).sort(byDue);
+  const overdue = daily.filter((task) => task.dueDate! < today).length;
+  const doneToday = tasks.filter(
+    (task) => task.status === 'done' && task.dueDate !== null && task.dueDate <= today,
+  ).length;
 
-  const openDaily = daily.filter(isOpen);
-  const overdue = openDaily.filter((task) => task.dueDate! < today).length;
-
-  const rowActions = {
-    projects,
-    onUpdate: (task: TaskDTO, patch: Parameters<typeof handleUpdate>[1]) =>
-      void handleUpdate(task.id, patch),
-    onDelete: (task: TaskDTO) => void handleDelete(task.id),
-  };
-  const toggleDone = (task: TaskDTO) =>
-    void handleUpdate(
-      task.id,
-      { status: task.status === 'done' ? 'todo' : 'done' },
-      { silent: true },
-    );
-
-  const rows = (items: TaskDTO[], quick: QuickAction[]) =>
-    items.map((task) => (
-      <TaskRow
-        key={task.id}
-        task={task}
-        onOpen={open}
-        onToggleDone={toggleDone}
-        selected={task.id === selected?.id}
-        actions={rowActions}
-        quick={quick}
-      />
-    ));
-
-  const summary = [
-    { href: '#hoy', label: 'Vencidas', value: overdue, alert: overdue > 0 },
-    { href: '#hoy', label: 'Para hoy', value: openDaily.length - overdue },
-    { href: '#proximas', label: 'Próximas', value: upcoming.length },
-    { href: '#inbox', label: 'En el Inbox', value: inbox.length },
-    { href: '#decisiones', label: 'Por decidir', value: decisionCount, alert: decisionCount > 0 },
-    { href: '#ejecuciones', label: 'Ejecuciones abiertas', value: activeRunCount },
+  const tabs: {
+    id: Tab;
+    label: string;
+    items: TaskDTO[];
+    href: string;
+    empty: string;
+    quick: QuickAction[];
+  }[] = [
+    {
+      id: 'today',
+      label: 'Hoy',
+      items: daily,
+      href: '/today',
+      empty: 'Nada pendiente para hoy.',
+      quick: [],
+    },
+    {
+      id: 'upcoming',
+      label: 'Próximas',
+      items: opened.filter((task) => task.dueDate !== null && task.dueDate > today).sort(byDue),
+      href: '/upcoming',
+      empty: 'No hay nada programado.',
+      quick: [],
+    },
+    {
+      id: 'inbox',
+      label: 'Inbox',
+      items: opened
+        .filter((task) => !task.dueDate && !task.projectId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      href: '/inbox',
+      empty: 'Nada pendiente de clasificar.',
+      quick: ['today'],
+    },
   ];
+  const current = tabs.find((item) => item.id === tab)!;
+
+  function move(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = tabs[(tabs.indexOf(current) + step + tabs.length) % tabs.length];
+    setTab(next.id);
+    event.currentTarget.querySelector<HTMLButtonElement>(`#home-tab-${next.id}`)?.focus();
+  }
+
+  const counters: {
+    label: string;
+    value: number;
+    alert?: boolean;
+    tab?: Tab;
+    href?: string;
+  }[] = [
+    { label: 'Vencidas', value: overdue, alert: overdue > 0, tab: 'today' },
+    { label: 'Para hoy', value: daily.length - overdue, tab: 'today' },
+    { label: 'Próximas', value: tabs[1].items.length, tab: 'upcoming' },
+    { label: 'Inbox', value: tabs[2].items.length, tab: 'inbox' },
+    {
+      label: 'Por atender',
+      value: attentionCount,
+      alert: attentionCount > 0,
+      href: '#atencion',
+    },
+    { label: 'En ejecución', value: activeRunCount, href: '#observabilidad' },
+  ];
+
+  const counterClass =
+    'flex h-full w-full items-baseline gap-1.5 bg-background px-2.5 py-1 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
 
   return (
     <div className="flex h-full min-h-0">
       <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-6xl space-y-3 px-3 py-4 md:px-5">
-          <header className="flex items-center gap-2">
-            <div className="min-w-0 flex-1">
+        <div className="flex w-full flex-col gap-3 p-3 fit:h-full fit:min-h-0">
+          <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="flex items-baseline gap-2">
               <h1 className="text-base font-semibold tracking-tight">Inicio</h1>
               <p className="text-[11px] text-muted-foreground" suppressHydrationWarning>
                 {format(new Date(), "EEEE, d 'de' MMMM", { locale: es })}
               </p>
             </div>
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={openCapture}>
-              <Zap className="size-3.5" />
-              Capturar
-              <kbd className="hidden rounded bg-muted px-1 font-mono text-[10px] text-muted-foreground sm:inline">
-                C
-              </kbd>
-            </Button>
-          </header>
 
-          <nav aria-label="Resumen">
-            <ul className="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-border bg-border lg:grid-cols-6">
-              {summary.map((item) => (
-                <li key={item.label} className="bg-background">
-                  <a
-                    href={item.href}
-                    className="block h-full px-3 py-1.5 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  >
+            <ul
+              aria-label="Resumen"
+              className="grid w-full grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-3 lg:ml-auto lg:flex lg:w-auto"
+            >
+              {counters.map((item) => {
+                const content = (
+                  <>
                     <span
                       className={cn(
-                        'block text-lg font-semibold tabular-nums leading-6',
+                        'text-sm font-semibold tabular-nums',
                         item.alert && 'text-destructive',
                         item.value === 0 && 'text-muted-foreground',
                       )}
                     >
                       {item.value}
                     </span>
-                    <span className="block truncate text-[11px] text-muted-foreground">
-                      {item.label}
-                    </span>
-                  </a>
-                </li>
-              ))}
+                    <span className="truncate text-[11px] text-muted-foreground">{item.label}</span>
+                  </>
+                );
+
+                return (
+                  <li key={item.label}>
+                    {item.href ? (
+                      <a href={item.href} className={counterClass}>
+                        {content}
+                      </a>
+                    ) : (
+                      <button type="button" onClick={() => setTab(item.tab!)} className={counterClass}>
+                        {content}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
-          </nav>
+          </header>
 
-          <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-            <div className="min-w-0 space-y-3">
-              <HomeBlock
-                id="hoy"
-                title="Hoy"
-                count={openDaily.length}
-                href="/today"
-                linkLabel="Abrir"
-              >
-                {daily.length === 0 ? (
-                  <HomeEmpty>Nada pendiente para hoy.</HomeEmpty>
+          <div className="grid gap-3 lg:grid-cols-2 fit:min-h-0 fit:flex-1 fit:grid-cols-12 fit:grid-rows-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <HomePanel
+              id="trabajo"
+              title="Mi trabajo"
+              className="lg:col-span-2 fit:col-span-5"
+              header={
+                <>
+                  <h2 className="truncate text-xs font-semibold">Mi trabajo</h2>
+                  <div
+                    role="tablist"
+                    aria-label="Mi trabajo"
+                    onKeyDown={move}
+                    className="ml-auto flex gap-0.5"
+                  >
+                    {tabs.map((item) => (
+                      <button
+                        key={item.id}
+                        id={`home-tab-${item.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={item.id === tab}
+                        aria-controls="home-tabpanel"
+                        tabIndex={item.id === tab ? 0 : -1}
+                        onClick={() => setTab(item.id)}
+                        className={cn(
+                          'flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          item.id === tab && 'bg-background font-medium text-foreground shadow-sm',
+                        )}
+                      >
+                        {item.label}
+                        <span className="tabular-nums opacity-70">{item.items.length}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              }
+              footer={
+                <>
+                  {tab === 'today' && doneToday > 0 && (
+                    <span className="text-[11px] text-muted-foreground">
+                      {doneToday === 1 ? '1 completada' : `${doneToday} completadas`} hoy
+                    </span>
+                  )}
+                  <span className="ml-auto">
+                    <PanelLink href={current.href}>Abrir {current.label}</PanelLink>
+                  </span>
+                </>
+              }
+            >
+              <div id="home-tabpanel" role="tabpanel" aria-labelledby={`home-tab-${tab}`}>
+                {current.items.length === 0 ? (
+                  <PanelEmpty>{current.empty}</PanelEmpty>
                 ) : (
-                  <TaskSections
-                    sections={groupTasks(daily, 'today')}
-                    selectedId={selected?.id}
-                    onOpen={open}
-                    onToggleDone={toggleDone}
-                    actions={rowActions}
-                  />
+                  current.items.slice(0, TALL_ROWS).map((task, index) => (
+                    <div
+                      key={task.id}
+                      className={cn(
+                        'border-b border-border/70 [&>div]:border-b-0',
+                        index >= ROWS && 'hidden tall:block',
+                      )}
+                    >
+                      <TaskRow
+                        task={task}
+                        onOpen={open}
+                        onToggleDone={(item) =>
+                          void handleUpdate(item.id, { status: 'done' }, { silent: true })
+                        }
+                        selected={task.id === selected?.id}
+                        actions={{
+                          projects,
+                          onUpdate: (item, patch) => void handleUpdate(item.id, patch),
+                          onDelete: (item) => void handleDelete(item.id),
+                        }}
+                        quick={current.quick}
+                      />
+                    </div>
+                  ))
                 )}
-              </HomeBlock>
+              </div>
+            </HomePanel>
 
-              <HomeBlock id="proximas" title="Próximas" count={upcoming.length} href="/upcoming">
-                {upcoming.length === 0 ? (
-                  <HomeEmpty>No hay nada programado.</HomeEmpty>
-                ) : (
-                  rows(upcoming.slice(0, UPCOMING_SHOWN), [])
-                )}
-              </HomeBlock>
-
-              <HomeBlock id="inbox" title="Inbox" count={inbox.length} href="/inbox">
-                {inbox.length === 0 ? (
-                  <HomeEmpty>Nada pendiente de clasificar.</HomeEmpty>
-                ) : (
-                  rows(inbox.slice(0, INBOX_SHOWN), ['today', 'tomorrow', 'project'])
-                )}
-              </HomeBlock>
-            </div>
-
-            {sidebar}
+            {panels}
           </div>
         </div>
       </div>

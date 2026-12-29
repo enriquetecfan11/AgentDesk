@@ -124,17 +124,8 @@ function truncate(value: string, max: number): string {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
-/**
- * The timeline of Actividad, also used by the tab of each project and, in its
- * compact form, by Inicio.
- */
-export function ActivityFeed({
-  entries,
-  compact = false,
-}: {
-  entries: ActivityDTO[];
-  compact?: boolean;
-}) {
+/** The timeline of Actividad, also used by the tab of each project. */
+export function ActivityFeed({ entries }: { entries: ActivityDTO[] }) {
   return (
     <ol className="space-y-0">
       {entries.map((entry, index) => {
@@ -147,18 +138,17 @@ export function ActivityFeed({
             <div className="flex flex-col items-center">
               <span
                 className={cn(
-                  'grid shrink-0 place-items-center rounded-full border bg-card',
-                  compact ? 'size-5' : 'size-7',
+                  'grid size-7 shrink-0 place-items-center rounded-full border bg-card',
                   entry.actorType === 'agent' ? 'border-accent/40' : 'border-border',
                 )}
               >
-                <Icon className={cn('text-muted-foreground', compact ? 'size-3' : 'size-3.5')} />
+                <Icon className="size-3.5 text-muted-foreground" />
               </span>
               {index < entries.length - 1 && <span className="w-px flex-1 bg-border" />}
             </div>
 
-            <div className={cn('min-w-0 flex-1', compact ? 'pb-2' : 'pb-5 pt-0.5')}>
-              <p className={cn('break-words', compact ? 'text-xs' : 'text-sm')}>
+            <div className="min-w-0 flex-1 pb-5 pt-0.5">
+              <p className="text-sm">
                 <span className="font-medium">{entry.actorName}</span>{' '}
                 <span className="text-muted-foreground">{label}</span>
                 {detail && <span className="text-muted-foreground"> «{detail}»</span>}
@@ -174,6 +164,53 @@ export function ActivityFeed({
                 {entry.action === 'task.deleted' && <Trash2 className="size-3" aria-hidden />}
               </p>
             </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The same entries at one line each, for a summary panel. */
+export function ActivityLines({
+  entries,
+  itemClassName,
+}: {
+  entries: ActivityDTO[];
+  itemClassName?: (index: number) => string | undefined;
+}) {
+  return (
+    <ol>
+      {entries.map((entry, index) => {
+        const Icon = iconFor(entry);
+        const detail = detailFor(entry);
+        const label = ACTION_LABELS[entry.action] ?? entry.action;
+
+        return (
+          <li
+            key={entry.id}
+            className={cn('flex h-7 items-center gap-2 px-3 text-xs', itemClassName?.(index))}
+          >
+            <Icon
+              className={cn(
+                'size-3.5 shrink-0',
+                entry.actorType === 'agent' ? 'text-accent' : 'text-muted-foreground',
+              )}
+              aria-hidden
+            />
+            <p
+              className="min-w-0 flex-1 truncate"
+              title={`${entry.actorName} ${label}${detail ? ` «${detail}»` : ''}`}
+            >
+              <span className="font-medium">{entry.actorName}</span>{' '}
+              <span className="text-muted-foreground">
+                {label}
+                {detail && ` «${detail}»`}
+              </span>
+            </p>
+            <time dateTime={entry.createdAt} className="shrink-0 text-[11px] text-muted-foreground">
+              {formatRelative(entry.createdAt)}
+            </time>
           </li>
         );
       })}
