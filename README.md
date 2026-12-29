@@ -207,7 +207,7 @@ El README es la puerta de entrada; el detalle está repartido en `docs/`:
 | **[docs/integraciones.md](docs/integraciones.md)** | Webhooks firmados, especificación OpenAPI y servidor MCP |
 | **[docs/operacion.md](docs/operacion.md)** | Copias de seguridad, restauración, datos de ejemplo, migraciones y la guía de migración a Proxmox |
 | **[DESPLIEGUE.md](DESPLIEGUE.md)** | Guía paso a paso para actualizar la ZimaBoard con OpenMediaVault |
-| **[screenshots/](screenshots/README.md)** | Capturas de la interfaz 0.2.0 y, en `0.3.0/`, del explorador de vaults |
+| **[screenshots/](screenshots/README.md)** | Capturas de la interfaz 0.3.0 y problemas visuales detectados |
 | **[docs/actualizacion.md](docs/actualizacion.md)** | De 0.1.0 a 0.2.0: cambios incompatibles, procedimiento y vuelta atrás |
 | **[docs/obsidian.md](docs/obsidian.md)** | Explorador de vaults y sincronización con Obsidian y ZenNotes: permisos, despliegue y recuperación |
 | **[docs/arquitectura.md](docs/arquitectura.md)** | Diagrama, decisiones de diseño, accesibilidad, rendimiento y estructura del repositorio |

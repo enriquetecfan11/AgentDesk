@@ -3,7 +3,7 @@
 > **Estado:** la base compiló y pasó las pruebas; el refinado de la interfaz de Notas está sin validar
 > (ver «Sin validar»).
 > Los vaults, antes «Próximamente», ya funcionan: ver [obsidian.md](obsidian.md). Capturas en
-> [`screenshots/0.3.0/`](../screenshots/0.3.0/).
+> [`screenshots/`](../screenshots/README.md).
 
 ## Navegación global
 
