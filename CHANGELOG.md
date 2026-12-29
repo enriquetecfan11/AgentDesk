@@ -37,6 +37,11 @@ Aplica las migraciones `0012_note_favorites` y `0013_vault_index` (solo añaden 
 - Runs: consola con estados, búsqueda y filtros; detalle con pestañas Resumen, Logs, Artefactos y
   Actividad.
 - Enlaces entre agentes, tareas, aprobaciones y ejecuciones.
+- Inbox, Hoy y Próximas: listas compactas con acciones rápidas y menú por tarea; Hoy separa vencidas,
+  en curso, pendientes y completadas hoy; Próximas lista por fechas junto a un calendario compacto.
+  El detalle es un panel lateral plegable en pantallas anchas.
+- La caja de captura de Inbox y Hoy se sustituye por el botón que abre la captura rápida, que desde
+  Inicio ya no cambia de página al guardar.
 
 ### Corregido
 

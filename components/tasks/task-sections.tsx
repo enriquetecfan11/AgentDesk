@@ -1,11 +1,12 @@
 'use client';
 
-import { AlertTriangle } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { AlertTriangle, ChevronRight } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
 import { StatusIcon } from '@/components/tasks/task-icons';
 import { TaskRow } from '@/components/tasks/task-row';
-import { TASK_STATUSES, TASK_STATUS_META } from '@/lib/constants';
+import type { QuickAction, TaskRowActions } from '@/components/tasks/task-row-actions';
+import { OPEN_TASK_STATUSES, TASK_STATUS_META } from '@/lib/constants';
 import { formatDueLabel, todayIso } from '@/lib/dates';
 import type { TaskDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -18,6 +19,9 @@ export type TaskSection = {
   icon?: ReactNode;
   tone?: 'danger';
   items: TaskDTO[];
+  /** Starts folded: finished work stays out of the way until asked for. */
+  folded?: boolean;
+  quick?: QuickAction[];
 };
 
 function bySortOrder(a: TaskDTO, b: TaskDTO) {
@@ -50,37 +54,73 @@ export function groupTasks(
   grouping: TaskGrouping,
   day?: string,
 ): TaskSection[] {
+  const open = tasks.filter((task) => OPEN_TASK_STATUSES.includes(task.status));
+
   if (grouping === 'status') {
-    return TASK_STATUSES.map((status) => ({
-      key: status,
-      title: TASK_STATUS_META[status].label,
-      icon: <StatusIcon status={status} />,
-      items: tasks.filter((task) => task.status === status).sort(bySortOrder),
-    }));
+    const quick: QuickAction[] = ['today', 'tomorrow', 'project', 'priority'];
+    const statuses = OPEN_TASK_STATUSES.filter((status) =>
+      open.some((task) => task.status === status),
+    );
+    const pending: TaskSection[] =
+      statuses.length > 1
+        ? statuses.map((status) => ({
+            key: status,
+            title: TASK_STATUS_META[status].label,
+            icon: <StatusIcon status={status} />,
+            items: open.filter((task) => task.status === status).sort(bySortOrder),
+            quick,
+          }))
+        : [{ key: 'open', title: 'Por procesar', items: [...open].sort(bySortOrder), quick }];
+
+    return [
+      ...pending,
+      {
+        key: 'closed',
+        title: 'Completadas y canceladas',
+        items: tasks.filter((task) => !OPEN_TASK_STATUSES.includes(task.status)).sort(bySortOrder),
+        folded: true,
+      },
+    ];
   }
 
   if (grouping === 'today') {
     const today = todayIso();
+    const due = open.filter((task) => task.dueDate === today);
 
     return [
       {
         key: 'overdue',
         title: 'Vencidas',
-        icon: <AlertTriangle className="size-3.5" />,
+        icon: <AlertTriangle className="size-3.5 text-destructive" />,
         tone: 'danger' as const,
-        items: tasks
+        items: open
           .filter((task) => task.dueDate !== null && task.dueDate < today)
           .sort(byDueThenSort),
+        quick: ['tomorrow'],
+      },
+      {
+        key: 'in_progress',
+        title: 'En curso',
+        icon: <StatusIcon status="in_progress" />,
+        items: due.filter((task) => task.status === 'in_progress').sort(byDueThenSort),
       },
       {
         key: 'today',
-        title: 'Hoy',
-        items: tasks.filter((task) => task.dueDate === today).sort(byDueThenSort),
+        title: 'Pendientes',
+        items: due.filter((task) => task.status !== 'in_progress').sort(byDueThenSort),
+        quick: ['tomorrow'],
       },
       {
         key: 'unscheduled',
         title: 'Sin fecha',
-        items: tasks.filter((task) => !task.dueDate).sort(bySortOrder),
+        items: open.filter((task) => !task.dueDate).sort(bySortOrder),
+      },
+      {
+        key: 'done',
+        title: 'Completadas hoy',
+        icon: <StatusIcon status="done" />,
+        items: tasks.filter((task) => task.status === 'done').sort(byDueThenSort),
+        folded: true,
       },
     ];
   }
@@ -112,19 +152,22 @@ export function TaskSections({
   sections,
   onOpen,
   onToggleDone,
-  onDelete,
   showProject = true,
+  selectedId,
+  actions,
   emptyTitle = 'No hay nada por aquí',
   emptyDescription,
 }: {
   sections: TaskSection[];
   onOpen: (task: TaskDTO) => void;
   onToggleDone: (task: TaskDTO) => void;
-  onDelete?: (task: TaskDTO) => void;
   showProject?: boolean;
+  selectedId?: string;
+  actions?: TaskRowActions;
   emptyTitle?: string;
   emptyDescription?: string;
 }) {
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const visible = sections.filter((section) => section.items.length > 0);
 
   if (visible.length === 0) {
@@ -140,35 +183,51 @@ export function TaskSections({
 
   return (
     <div>
-      {visible.map((section) => (
-        <section key={section.key} aria-label={section.title}>
-          <header className="sticky top-0 z-10 flex h-9 items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-            {section.icon}
-            <h2
-              className={cn(
-                'text-xs font-medium',
-                section.tone === 'danger' ? 'text-destructive' : 'text-muted-foreground',
-              )}
-            >
-              {section.title}
-            </h2>
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {section.items.length}
-            </span>
-          </header>
+      {visible.map((section) => {
+        const folded = toggled[section.key] ?? section.folded ?? false;
 
-          {section.items.map((task) => (
-            <TaskRow
-              key={task.id}
-              task={task}
-              onOpen={onOpen}
-              onToggleDone={onToggleDone}
-              onDelete={onDelete}
-              showProject={showProject}
-            />
-          ))}
-        </section>
-      ))}
+        return (
+          <section key={section.key} aria-label={section.title}>
+            <header className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+              <h2>
+                <button
+                  type="button"
+                  onClick={() => setToggled((state) => ({ ...state, [section.key]: !folded }))}
+                  aria-expanded={!folded}
+                  className={cn(
+                    'flex h-8 w-full items-center gap-2 px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                    section.tone === 'danger' ? 'text-destructive' : 'text-muted-foreground',
+                  )}
+                >
+                  <ChevronRight
+                    className={cn('size-3 transition-transform', !folded && 'rotate-90')}
+                    aria-hidden
+                  />
+                  {section.icon}
+                  {section.title}
+                  <span className="font-normal tabular-nums text-muted-foreground">
+                    {section.items.length}
+                  </span>
+                </button>
+              </h2>
+            </header>
+
+            {!folded &&
+              section.items.map((task) => (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  onOpen={onOpen}
+                  onToggleDone={onToggleDone}
+                  showProject={showProject}
+                  selected={task.id === selectedId}
+                  actions={actions}
+                  quick={section.quick}
+                />
+              ))}
+          </section>
+        );
+      })}
     </div>
   );
 }

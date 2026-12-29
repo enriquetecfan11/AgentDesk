@@ -29,9 +29,12 @@ El proyecto se busca, no se inventa: si `#wazuh` no existe, la tarea se guarda s
 la respuesta incluye un aviso en `notes`. Las etiquetas sí se crean sobre la marcha, porque son
 planas y baratas; un proyecto es un contenedor que se cura a mano.
 
-La caja muestra en vivo lo que ha entendido antes de guardar la tarea. Con `C` (o **+ Crear →
-Captura rápida**) se abre un modal que lo desglosa campo a campo. El mismo botón **+ Crear** abre
+Con `C` (o **+ Crear → Captura rápida**, o el botón **Capturar** de Inbox, Hoy y Próximas) se abre
+un modal que desglosa campo a campo lo entendido antes de guardar. El mismo botón **+ Crear** abre
 los formularios de tarea, proyecto y agente, y crea una nota en blanco.
+
+En Inbox, Hoy y Próximas cada tarea tiene un menú «⋯» (estado, prioridad, fecha, proyecto y
+eliminar), y al abrirla el detalle aparece en un panel lateral plegable en pantallas anchas.
 
 ```bash
 curl -s -b cookies.txt -X POST http://192.168.1.50:3000/api/capture \

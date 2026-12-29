@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 const WEEKDAYS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
 
 /**
- * Month grid with a dot per day that has work.
+ * Compact month grid with a dot per day that has work.
  *
  * Weeks start on Monday, which is what a Spanish calendar looks like. Days
  * outside the current month stay visible (greyed) so the grid keeps its shape.
@@ -31,10 +31,12 @@ export function UpcomingCalendar({
   onSelectDay,
 }: {
   tasks: TaskDTO[];
-  selectedDay: string;
-  onSelectDay: (iso: string) => void;
+  /** Null while every date is listed. */
+  selectedDay: string | null;
+  onSelectDay: (iso: string | null) => void;
 }) {
-  const [month, setMonth] = useState(() => startOfMonth(parseDateOnly(selectedDay)));
+  const [month, setMonth] = useState(() => startOfMonth(parseDateOnly(selectedDay ?? todayIso())));
+  const monthName = month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
   const today = todayIso();
 
   const counts = useMemo(() => {
@@ -56,10 +58,10 @@ export function UpcomingCalendar({
   );
 
   return (
-    <div className="border-b border-border px-3 py-3">
+    <div className="mx-auto w-full max-w-xs">
       <div className="mb-2 flex items-center gap-1">
-        <h2 className="text-sm font-medium capitalize">
-          {month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}
+        <h2 className="text-xs font-medium">
+          {monthName.charAt(0).toUpperCase() + monthName.slice(1)}
         </h2>
         <div className="ml-auto flex items-center gap-1">
           <Button
@@ -94,7 +96,7 @@ export function UpcomingCalendar({
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 gap-px">
         {WEEKDAYS.map((label) => (
           <div key={label} className="pb-1 text-center text-[11px] text-muted-foreground">
             {label}
@@ -112,11 +114,11 @@ export function UpcomingCalendar({
             <button
               key={iso}
               type="button"
-              onClick={() => onSelectDay(iso)}
+              onClick={() => onSelectDay(isSelected ? null : iso)}
               aria-pressed={isSelected}
               aria-label={`${day.toLocaleDateString('es-ES', { dateStyle: 'full' })}, ${count} tareas`}
               className={cn(
-                'relative grid h-10 place-items-center rounded-md text-xs transition-colors sm:h-9',
+                'relative grid h-9 place-items-center rounded-md text-[11px] tabular-nums transition-colors sm:h-8',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 inMonth ? 'text-foreground' : 'text-muted-foreground/50',
                 isSelected
@@ -130,7 +132,7 @@ export function UpcomingCalendar({
               {count > 0 && (
                 <span
                   className={cn(
-                    'absolute bottom-1 size-1 rounded-full',
+                    'absolute bottom-0.5 size-1 rounded-full',
                     isSelected ? 'bg-accent-foreground' : 'bg-accent',
                   )}
                 />

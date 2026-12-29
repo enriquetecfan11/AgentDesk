@@ -1,7 +1,7 @@
 'use client';
 
 import { Bot, CornerDownLeft, FileText, ListTodo, Loader2, type LucideIcon } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -22,6 +22,8 @@ import type { TaskDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 type Mode = 'task' | 'note' | 'delegation';
+
+const INICIO = ['/inbox', '/today', '/upcoming'];
 
 const MODES: { id: Mode; label: string; icon: LucideIcon }[] = [
   { id: 'task', label: 'Tarea', icon: ListTodo },
@@ -58,6 +60,7 @@ export function CaptureDialog({
 
 function CaptureForm({ onDone }: { onDone: () => void }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [value, setValue] = useState('');
   const [mode, setMode] = useState<Mode>('task');
   const [busy, setBusy] = useState(false);
@@ -88,10 +91,17 @@ function CaptureForm({ onDone }: { onDone: () => void }) {
       const result = await api.post<{ task: TaskDTO; notes: string[] }>('/api/capture', { text });
 
       for (const note of result.notes) toast.warning(note);
-      toast.success(`Capturado: ${result.task.title}`);
+      // On the Inicio screens the person stays put; from elsewhere, go to Inbox.
+      const stays = INICIO.includes(pathname);
+      toast.success(`Capturado: ${result.task.title}`, {
+        action:
+          stays && pathname !== '/inbox'
+            ? { label: 'Ver en Inbox', onClick: () => router.push('/inbox') }
+            : undefined,
+      });
 
       onDone();
-      router.push('/inbox');
+      if (!stays) router.push('/inbox');
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo capturar la tarea');

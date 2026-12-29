@@ -8,7 +8,7 @@ import { listTasks } from '@/lib/domain/tasks';
 export const dynamic = 'force-dynamic';
 
 /**
- * Próximas: a month grid on top and the day you select below it.
+ * Próximas: a compact month grid and the dated list; picking a day narrows it.
  *
  * Overdue tasks live in Hoy, not here, so this view answers exactly one
  * question: what is coming.
@@ -27,19 +27,15 @@ export default async function UpcomingPage() {
   ]);
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-3xl flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
-        <TaskWorkspace
-          initialTasks={tasks}
-          projects={projects}
-          labels={labels}
-          grouping="date"
-          withCalendar
-          showProject
-          emptyTitle="No hay nada programado"
-          emptyDescription="Las tareas con fecha a partir de hoy aparecen en el calendario. Selecciona un día para verlas."
-        />
-      </div>
-    </div>
+    <TaskWorkspace
+      title="Próximas"
+      initialTasks={tasks}
+      projects={projects}
+      labels={labels}
+      grouping="date"
+      withCalendar
+      emptyTitle="No hay nada programado"
+      emptyDescription="Las tareas con fecha a partir de hoy aparecen aquí, ordenadas por día."
+    />
   );
 }

@@ -44,6 +44,7 @@ export function Panel({
   open,
   onOpenChange,
   onClose,
+  reveal,
   className,
   children,
 }: {
@@ -60,6 +61,8 @@ export function Panel({
   onOpenChange: (open: boolean) => void;
   /** For a panel the parent shows and hides: its button closes it instead of folding. */
   onClose?: () => void;
+  /** Unfolds the panel every time this value changes. */
+  reveal?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -69,6 +72,10 @@ export function Panel({
   const small = useMediaQuery(`(max-width: ${foldBelow - 1}px)`);
   const folded = !onClose && (choice ?? small);
   const clamp = (value: number) => Math.min(max, Math.max(min, value));
+
+  useEffect(() => {
+    if (reveal !== undefined) setFolded(false);
+  }, [reveal, setFolded]);
 
   useEffect(() => {
     const toggle = (event: Event) => {

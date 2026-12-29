@@ -92,7 +92,7 @@ Solo interfaz: mismos datos, endpoints y permisos.
 - **+ Crear** (`components/shell/create-menu.tsx`): captura, tarea, nota, proyecto y agente. La nota
   no tiene formulario: se crea en blanco en Notas (`/notes?nueva=1`).
 - **Captura rápida** (`components/capture/capture-dialog.tsx`): sale de la paleta a un modal propio.
-  El parser y la caja de Inbox y Hoy no cambian.
+  El parser no cambia.
 
 ## Supervisión (fase 3.3)
 
@@ -110,6 +110,22 @@ Solo interfaz: mismos datos, endpoints, permisos y caducidades.
 La Actividad de un run se compone con las fechas que ya existen (creación, inicio, fin, artefactos y
 aprobaciones): el backend no guarda un historial de cambios de estado.
 
+## Inicio: Inbox, Hoy y Próximas (fase 3.4)
+
+Solo interfaz: mismas rutas, endpoints, permisos y reglas de tareas y recurrencias.
+
+- **Inbox:** tareas abiertas para procesar, con «Hoy», «Mañana», proyecto y prioridad en la fila, y
+  completadas y canceladas plegadas.
+- **Hoy:** Vencidas, En curso, Pendientes y Completadas hoy (plegada). Esta última sale de las tareas
+  ya completadas con fecha de hoy o anterior cuya fecha de cierre es hoy.
+- **Próximas:** todas las fechas; pulsar un día filtra la lista.
+- **Detalle:** panel lateral plegable desde 1024 px; por debajo, y en Tareas, Tablero y Proyectos,
+  el modal. El cuerpo es el mismo: relacionado va tras las subtareas y repetición, autonomía y lease
+  quedan en «Más opciones».
+- **Captura:** la caja fija desaparece; queda el botón que abre la captura rápida (`C`).
+
+La fila de tarea es compartida, así que Tareas también muestra etiquetas y prioridad compactas.
+
 ## Persistencia y API
 
 - **Migración `0012_note_favorites`.** Tabla `note_favorites (user_id, note_id)`, solo aditiva. Se
@@ -126,6 +142,8 @@ el navegador**, y las capturas de `screenshots/0.3.0/` son anteriores a ellos. T
 atajos, pestañas y borradores de las notas de AgentDesk.
 
 La fase 3.3 (Aprobaciones, Runs y relaciones) tampoco se ha compilado, probado ni abierto.
+
+La fase 3.4 (Inicio) tampoco se ha compilado, probado ni abierto.
 
 La fase 3.2 (Agentes, «+ Crear» y captura) tampoco se ha compilado, probado ni abierto. Queda:
 `npm run build`, los tests y un recorrido en ambos temas y en móvil (filtros, pestañas, crear agente y

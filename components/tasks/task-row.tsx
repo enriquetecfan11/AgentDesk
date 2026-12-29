@@ -3,6 +3,11 @@
 import { CalendarDays, ListTree, Repeat, Trash2 } from 'lucide-react';
 
 import { PriorityIcon, StatusIcon } from '@/components/tasks/task-icons';
+import {
+  TaskRowActionBar,
+  type QuickAction,
+  type TaskRowActions,
+} from '@/components/tasks/task-row-actions';
 import { Button } from '@/components/ui/button';
 import { TASK_STATUS_META } from '@/lib/constants';
 import { formatDueLabel, isOverdue } from '@/lib/dates';
@@ -31,23 +36,35 @@ export function TaskRow({
   onToggleDone,
   onDelete,
   showProject = true,
+  selected = false,
+  actions,
+  quick,
 }: {
   task: TaskDTO;
   onOpen: (task: TaskDTO) => void;
   onToggleDone: (task: TaskDTO) => void;
   onDelete?: (task: TaskDTO) => void;
   showProject?: boolean;
+  selected?: boolean;
+  /** Replaces the delete button with the quick actions and the «⋯» menu. */
+  actions?: TaskRowActions;
+  quick?: QuickAction[];
 }) {
   const overdue = isOverdue(task.dueDate, task.status);
   const done = task.status === 'done';
 
   return (
-    <div className="group flex items-stretch border-b border-border/70 last:border-b-0 hover:bg-muted/40">
+    <div
+      className={cn(
+        'group flex items-stretch border-b border-border/70 last:border-b-0 hover:bg-muted/40',
+        selected && 'bg-muted/60',
+      )}
+    >
       <button
         type="button"
         onClick={() => onToggleDone(task)}
         className={cn(
-          'grid min-h-11 w-10 shrink-0 place-items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'grid min-h-10 w-10 shrink-0 place-items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           TASK_STATUS_META[task.status].text,
         )}
         aria-label={done ? `Marcar "${task.title}" como pendiente` : `Completar "${task.title}"`}
@@ -59,9 +76,14 @@ export function TaskRow({
       <button
         type="button"
         onClick={() => onOpen(task)}
-        className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 py-1 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-current={selected || undefined}
+        className="flex min-h-10 min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <PriorityIcon priority={task.priority} />
+        {task.priority === 'none' ? (
+          <span className="w-4 shrink-0" aria-hidden />
+        ) : (
+          <PriorityIcon priority={task.priority} className="shrink-0" />
+        )}
 
         <span
           className={cn(
@@ -92,18 +114,29 @@ export function TaskRow({
         )}
 
         <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
-          {task.labels.slice(0, 3).map((label) => (
+          {task.labels.length > 0 && (
             <span
-              key={label.id}
-              className="hidden items-center gap-1 rounded-full border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground sm:inline-flex"
+              className="hidden items-center gap-1 text-[11px] text-muted-foreground sm:inline-flex"
+              title={task.labels.map((label) => label.name).join(', ')}
             >
-              <span
-                className="size-1.5 rounded-full"
-                style={{ background: label.color ?? 'hsl(var(--muted-foreground))' }}
-              />
-              {label.name}
+              {task.labels.slice(0, 3).map((label) => (
+                <span
+                  key={label.id}
+                  className="size-1.5 rounded-full"
+                  style={{ background: label.color ?? 'hsl(var(--muted-foreground))' }}
+                  aria-hidden
+                />
+              ))}
+              <span className="max-w-24 truncate">{task.labels[0].name}</span>
+              {task.labels.length > 1 && <span>+{task.labels.length - 1}</span>}
+              <span className="sr-only">
+                {task.labels
+                  .slice(1)
+                  .map((label) => label.name)
+                  .join(', ')}
+              </span>
             </span>
-          ))}
+          )}
 
           {showProject && task.project && (
             <span className="hidden items-center gap-1.5 text-xs text-muted-foreground md:inline-flex">
@@ -129,7 +162,9 @@ export function TaskRow({
         </span>
       </button>
 
-      {onDelete && (
+      {actions ? (
+        <TaskRowActionBar task={task} quick={quick} actions={actions} onOpen={onOpen} />
+      ) : onDelete && (
         <div className="flex w-9 shrink-0 items-center justify-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 max-sm:opacity-100">
           <Button
             variant="ghost"

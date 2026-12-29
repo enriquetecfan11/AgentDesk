@@ -3,6 +3,7 @@
 import {
   Bot,
   Check,
+  ChevronRight,
   CircleDot,
   Copy,
   Loader2,
@@ -69,8 +70,9 @@ import { cn } from '@/lib/utils';
 /**
  * The task panel, shared by every screen that can open a task.
  *
- * A centred modal: full screen on a phone and a `max-w` card from `sm`
- * upwards, with a fixed header and a body that scrolls on its own. The panel
+ * `docked` renders only the content, for a side column that the parent owns and
+ * keys by task. Otherwise it is a centred modal: full screen on a phone and a
+ * `max-w` card from `sm` upwards, with a fixed header and a body that scrolls on its own. The panel
  * edits in place: fields save on change, the title and description save on
  * blur, and closing first flushes any pending draft so Escape or a click on
  * the overlay never loses a keystroke.
@@ -85,7 +87,9 @@ export function TaskDetailSheet({
   onCreateLabel,
   onOpenTask,
   onChanged,
+  docked = false,
 }: {
+  docked?: boolean;
   task: TaskDTO | null;
   projects: ProjectDTO[];
   labels: LabelDTO[];
@@ -106,6 +110,7 @@ export function TaskDetailSheet({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const taskId = task?.id ?? null;
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -145,6 +150,11 @@ export function TaskDetailSheet({
     setActivity([]);
     setDraftSubtask('');
     setSaved(false);
+    const current = taskRef.current;
+    setMoreOpen(
+      Boolean(current?.recurrence || current?.claimedByAgentId) ||
+        (current !== null && current.autonomy !== 'do_with_approval'),
+    );
   }, [taskId]);
 
   // Auto-grow both writing surfaces to fit what is written.
@@ -353,34 +363,8 @@ export function TaskDetailSheet({
   const subtaskPct = subtasks.length > 0 ? Math.round((doneSubtasks / subtasks.length) * 100) : 0;
   const statusMeta = task ? TASK_STATUS_META[task.status] : null;
 
-  return (
+  const content = task && (
     <>
-      <Dialog
-        open={task !== null}
-        onOpenChange={(open) => {
-          if (!open) void requestClose();
-        }}
-      >
-        <DialogContent
-          overlayClassName="bg-black/60"
-          aria-describedby={undefined}
-          onOpenAutoFocus={(event) => {
-            // Focus the modal itself, not the first control: on a phone this
-            // avoids opening the keyboard before the user taps a field.
-            event.preventDefault();
-            panelRef.current?.focus();
-          }}
-          className={cn(
-            // Centred card from `sm` up; full screen on a phone. No position
-            // utility here, or `cn` would override the `fixed` + centring
-            // transform the primitive already applies.
-            'block max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-[720px] gap-0 rounded-lg p-0',
-            'max-sm:h-[100dvh] max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none max-sm:border-0',
-            '[&>button]:hidden',
-          )}
-        >
-          {task && (
-            <>
               <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background/95 px-4 backdrop-blur md:px-5">
                   <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] text-muted-foreground">
                     <StatusIcon status={task.status} />
@@ -466,7 +450,11 @@ export function TaskDetailSheet({
 
                 <div ref={panelRef} tabIndex={-1} className="focus:outline-none">
                   <div className="px-4 pb-3 pt-4 md:px-5">
-                    <DialogTitle className="sr-only">{title.trim() || task.title}</DialogTitle>
+                    {docked ? (
+                      <h2 className="sr-only">{title.trim() || task.title}</h2>
+                    ) : (
+                      <DialogTitle className="sr-only">{title.trim() || task.title}</DialogTitle>
+                    )}
                   <Textarea
                     ref={titleRef}
                     value={title}
@@ -481,7 +469,10 @@ export function TaskDetailSheet({
                     rows={1}
                     placeholder="Título de la tarea"
                     aria-label="Título de la tarea"
-                    className="-mx-1 min-h-9 w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md border-0 px-1 py-0.5 text-xl font-semibold leading-snug tracking-tight shadow-none hover:bg-muted/20 focus-visible:bg-muted/40 focus-visible:ring-0 md:text-2xl"
+                    className={cn(
+                      '-mx-1 min-h-9 w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md border-0 px-1 py-0.5 text-xl font-semibold leading-snug tracking-tight shadow-none hover:bg-muted/20 focus-visible:bg-muted/40 focus-visible:ring-0',
+                      docked ? 'text-lg md:text-lg' : 'md:text-2xl',
+                    )}
                   />
                 </div>
 
@@ -523,13 +514,6 @@ export function TaskDetailSheet({
                       />
                     </Property>
 
-                    <Property label="Repetición" className="col-span-2">
-                      <RecurrenceField
-                        value={task.recurrence}
-                        onChange={(value) => void patchTask({ recurrence: value })}
-                      />
-                    </Property>
-
                     <Property label="Etiquetas" className="col-span-2">
                       <LabelPicker
                         labels={labels}
@@ -539,21 +523,45 @@ export function TaskDetailSheet({
                         className="w-full justify-start"
                       />
                     </Property>
-
-                    <Property label="Autonomía" className="col-span-2">
-                      <AutonomySelect
-                        value={task.autonomy}
-                        onChange={(value: TaskAutonomyValue) =>
-                          void patchTask({ autonomy: value })
-                        }
-                      />
-                      <span className="w-full text-[11px] leading-snug text-muted-foreground">
-                        {TASK_AUTONOMY_META[task.autonomy].hint}
-                      </span>
-                    </Property>
-
-                    <LeaseRow task={task} />
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setMoreOpen((open) => !open)}
+                    aria-expanded={moreOpen}
+                    className="mt-2.5 flex items-center gap-1 rounded text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <ChevronRight
+                      className={cn('size-3 transition-transform', moreOpen && 'rotate-90')}
+                      aria-hidden
+                    />
+                    Más opciones
+                  </button>
+
+                  {moreOpen && (
+                    <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2.5">
+                      <Property label="Repetición" className="col-span-2">
+                        <RecurrenceField
+                          value={task.recurrence}
+                          onChange={(value) => void patchTask({ recurrence: value })}
+                        />
+                      </Property>
+
+                      <Property label="Autonomía" className="col-span-2">
+                        <AutonomySelect
+                          value={task.autonomy}
+                          onChange={(value: TaskAutonomyValue) =>
+                            void patchTask({ autonomy: value })
+                          }
+                        />
+                        <span className="w-full text-[11px] leading-snug text-muted-foreground">
+                          {TASK_AUTONOMY_META[task.autonomy].hint}
+                        </span>
+                      </Property>
+
+                      <LeaseRow task={task} />
+                    </div>
+                  )}
                 </section>
 
                 <section className="px-4 py-4 md:px-5">
@@ -571,8 +579,6 @@ export function TaskDetailSheet({
                     className="mt-1.5 -mx-1 min-h-[2.5rem] w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md border-0 px-1 py-0.5 text-sm leading-relaxed shadow-none hover:bg-muted/20 focus-visible:bg-muted/30 focus-visible:ring-0"
                   />
                 </section>
-
-                <TaskRelations key={task.id} task={task} />
 
                 <section className="border-t border-border px-4 py-4 md:px-5">
                   <div className="flex items-center gap-2">
@@ -649,6 +655,8 @@ export function TaskDetailSheet({
                   </form>
                 </section>
 
+                <TaskRelations key={task.id} task={task} />
+
                 <section className="border-t border-border px-4 py-4 md:px-5">
                   <div className="flex items-center gap-2">
                     <h2 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -697,10 +705,50 @@ export function TaskDetailSheet({
                   </p>
                 </section>
               </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+    </>
+  );
+
+  return (
+    <>
+      {docked ? (
+        <div
+          className="min-h-0 flex-1 overflow-y-auto"
+          onKeyDown={(event) => {
+            // An open menu or select consumes Escape before it gets here.
+            if (event.key === 'Escape' && !event.defaultPrevented) void requestClose();
+          }}
+        >
+          {content}
+        </div>
+      ) : (
+        <Dialog
+          open={task !== null}
+          onOpenChange={(open) => {
+            if (!open) void requestClose();
+          }}
+        >
+          <DialogContent
+            overlayClassName="bg-black/60"
+            aria-describedby={undefined}
+            onOpenAutoFocus={(event) => {
+              // Focus the modal itself, not the first control: on a phone this
+              // avoids opening the keyboard before the user taps a field.
+              event.preventDefault();
+              panelRef.current?.focus();
+            }}
+            className={cn(
+              // Centred card from `sm` up; full screen on a phone. No position
+              // utility here, or `cn` would override the `fixed` + centring
+              // transform the primitive already applies.
+              'block max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-[720px] gap-0 rounded-lg p-0',
+              'max-sm:h-[100dvh] max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none max-sm:border-0',
+              '[&>button]:hidden',
+            )}
+          >
+            {content}
+          </DialogContent>
+        </Dialog>
+      )}
 
       {task && (
         <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
