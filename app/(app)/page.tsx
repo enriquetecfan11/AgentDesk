@@ -64,7 +64,7 @@ export default async function HomePage() {
     listApprovals({ statuses: ['pending'], limit: 200 }),
     listProposals(HUMAN_VIEWER),
     countByStatus(HUMAN_VIEWER),
-    listNotes(HUMAN_VIEWER, { review: true, limit: PANEL_ROWS }),
+    listNotes(HUMAN_VIEWER, { review: '1', limit: PANEL_ROWS }),
     listSyncStatuses(),
     listAgents(),
     listRuns({ statuses: ['queued', 'running'], limit: 50 }),
