@@ -10,12 +10,12 @@ import {
   Send,
   Trash2,
   TriangleAlert,
-  Webhook,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 
+import { SettingsCard, SettingsSection } from '@/components/settings/parts';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -63,43 +63,50 @@ export function WebhooksSettings({ initialWebhooks }: { initialWebhooks: Webhook
   useEffect(() => setWebhooks(initialWebhooks), [initialWebhooks]);
 
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-medium">
-          <Webhook className="size-4 text-muted-foreground" />
-          Webhooks
-        </h2>
-        <div className="ml-auto">
-          <WebhookDialog onSaved={() => router.refresh()} />
-        </div>
-      </div>
-
-      {webhooks.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center">
-          <p className="text-xs text-muted-foreground">
+    <SettingsSection
+      title="Webhooks"
+      description="Avisos firmados a otras herramientas cuando pasa algo aquí."
+      actions={<WebhookDialog onSaved={() => router.refresh()} />}
+    >
+      <SettingsCard title="Destinos" description={summary(webhooks)}>
+        {webhooks.length === 0 ? (
+          <p className="px-4 py-8 text-center text-xs text-muted-foreground">
             Ninguno configurado. Un webhook avisa a otra herramienta —n8n, por ejemplo— cuando pasa
-            algo aquí: cada entrega lleva la firma HMAC en{' '}
-            <code className="font-mono">X-AgentDesk-Signature</code>.
+            algo aquí.
           </p>
-        </div>
-      ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-          {webhooks.map((webhook) => (
-            <WebhookRow key={webhook.id} webhook={webhook} />
-          ))}
-        </ul>
-      )}
+        ) : (
+          <ul className="divide-y divide-border">
+            {webhooks.map((webhook) => (
+              <WebhookRow key={webhook.id} webhook={webhook} />
+            ))}
+          </ul>
+        )}
+      </SettingsCard>
 
-      <p className="text-[11px] text-muted-foreground">
-        El cuerpo es <code className="font-mono">{'{ event, at, delivery, data }'}</code>. Firma:{' '}
-        <code className="font-mono">t=&lt;segundos&gt;,v1=HMAC_SHA256(secreto, &quot;t.cuerpo&quot;)</code>. Se
-        envía también <code className="font-mono">X-AgentDesk-Event</code> con el nombre del evento.
-        <br />
-        Hay un receptor de referencia en <code className="font-mono">scripts/webhook-receiver.mjs</code>{' '}
-        que verifica la firma y sirve para probar la cadena entera.
-      </p>
-    </section>
+      <SettingsCard title="Formato y firma" className="space-y-1 px-4 py-3 text-xs text-muted-foreground">
+        <p>
+          El cuerpo es <code className="font-mono">{'{ event, at, delivery, data }'}</code>. Se envía
+          también <code className="font-mono">X-AgentDesk-Event</code> con el nombre del evento.
+        </p>
+        <p>
+          Cada entrega lleva la firma HMAC en{' '}
+          <code className="font-mono">X-AgentDesk-Signature</code>:{' '}
+          <code className="break-all font-mono">t=&lt;segundos&gt;,v1=HMAC_SHA256(secreto, &quot;t.cuerpo&quot;)</code>
+        </p>
+        <p>
+          Hay un receptor de referencia en{' '}
+          <code className="break-all font-mono">scripts/webhook-receiver.mjs</code> que verifica la
+          firma y sirve para probar la cadena entera.
+        </p>
+      </SettingsCard>
+    </SettingsSection>
   );
+}
+
+function summary(webhooks: WebhookDTO[]) {
+  if (webhooks.length === 0) return undefined;
+  const active = webhooks.filter((webhook) => webhook.active).length;
+  return `${active} de ${webhooks.length} activos`;
 }
 
 function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
@@ -107,10 +114,12 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
   const [active, setActive] = useState(webhook.active);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [toggling, setToggling] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   async function toggleActive(next: boolean) {
     setActive(next);
+    setToggling(true);
     try {
       await api.patch<UpdateResponse>(`/api/webhooks/${webhook.id}`, { active: next });
       toast.success(next ? 'Webhook activado' : 'Webhook pausado');
@@ -118,6 +127,8 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
     } catch (error) {
       setActive(!next);
       toast.error(error instanceof Error ? error.message : 'No se pudo cambiar el estado');
+    } finally {
+      setToggling(false);
     }
   }
 
@@ -156,7 +167,7 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
   }
 
   return (
-    <li className={cn('space-y-2 p-3', !webhook.active && 'opacity-60')}>
+    <li className={cn('space-y-2 px-4 py-3', !webhook.active && 'opacity-60')}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 max-w-full truncate text-sm font-medium">{webhook.name}</span>
 
@@ -165,10 +176,11 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
           onCheckedChange={(next) => void toggleActive(next)}
           aria-label={`${active ? 'Pausar' : 'Activar'} ${webhook.name}`}
           className="scale-90"
+          disabled={toggling}
         />
 
         <span className={cn('text-[11px]', webhook.active ? 'text-emerald-600 dark:text-emerald-500' : 'text-muted-foreground')}>
-          {webhook.active ? 'activo' : 'en pausa'}
+          {toggling ? 'guardando…' : webhook.active ? 'activo' : 'en pausa'}
         </span>
 
         <div className="ml-auto flex items-center gap-1.5">
@@ -391,7 +403,7 @@ export function WebhookDialog({
         </Button>
       )}
 
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
         {secret !== null ? (
           <>
             <DialogHeader>

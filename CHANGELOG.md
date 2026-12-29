@@ -18,6 +18,9 @@ Aplica las migraciones `0012_note_favorites` y `0013_vault_index` (solo añaden 
 
 ### Cambiado
 
+- **Ajustes** rediseñado: menú lateral y secciones independientes (General, Apariencia, Obsidian,
+  Webhooks, Integraciones e Instalación). Obsidian se divide en Configuración, Reglas,
+  Sincronización e Historial, con estado de guardado visible.
 - Navegación global en una barra superior compacta, en lugar de la barra lateral: Inicio,
   Proyectos (con Tareas y Tablero), Notas y Agentes (con Aprobaciones y Runs).
 - **Inicio** es la página principal (`/`), a pantalla completa: «Mi trabajo» (pestañas Hoy,

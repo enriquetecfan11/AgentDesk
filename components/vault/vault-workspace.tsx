@@ -392,7 +392,7 @@ export function VaultWorkspace({
               {tree.entries.length === 0 && (
                 <p className="px-2 pt-2 text-[11px] text-muted-foreground">
                   Sin archivos todavía. Activa la integración en{' '}
-                  <Link href="/settings" className="underline">Ajustes → Obsidian</Link> con el worker en marcha.
+                  <Link href="/settings/obsidian" className="underline">Ajustes → Obsidian</Link> con el worker en marcha.
                 </p>
               )}
               {deleted.length > 0 && (
