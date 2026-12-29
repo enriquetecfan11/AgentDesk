@@ -11,16 +11,16 @@ import type { VaultEntryDTO } from '@/lib/vault/types';
 
 export type Folderish = { vault: VaultId; path: string };
 
-const VAULTS: VaultId[] = ['main', 'discarded'];
-
-/** Both vaults as folders and files, folders first. */
+/** One vault as folders and files, folders first. */
 export function VaultTree({
+  vault,
   entries,
   selectedId,
   folder,
   onOpen,
   onFolder,
 }: {
+  vault: VaultId;
   entries: VaultEntryDTO[];
   selectedId: string | null;
   /** Where new notes go. */
@@ -117,8 +117,8 @@ export function VaultTree({
   };
 
   return (
-    <ul role="tree" aria-label="Archivos de los vaults">
-      {VAULTS.map((vault) => folderRow(vault, '', `Vault ${VAULT_LABELS[vault].toLowerCase()}`, 0))}
+    <ul role="tree" aria-label="Archivos del vault">
+      {folderRow(vault, '', `Vault ${VAULT_LABELS[vault].toLowerCase()}`, 0)}
     </ul>
   );
 }

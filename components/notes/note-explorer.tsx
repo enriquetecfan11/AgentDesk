@@ -1,29 +1,20 @@
 'use client';
 
 import {
-  Archive,
   ChevronRight,
-  Clock,
   Download,
   FilePlus2,
-  FileText,
   Folder,
   Inbox,
   LayoutTemplate,
-  Loader2,
+  MoreHorizontal,
+  Plus,
   Settings2,
-  Star,
   Upload,
-  User,
-  Vault,
-  type LucideIcon,
 } from 'lucide-react';
-import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
-import type { Filters } from '@/components/notes/note-filters';
 import { Section } from '@/components/notes/section';
-import { StatusDot } from '@/components/notes/status-dot';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -34,8 +25,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useStored } from '@/hooks/use-stored';
-import { NOTE_STATUSES, NOTE_STATUS_LABELS } from '@/lib/notes/lifecycle';
-import type { NoteFolderDTO, NoteOrganizationDTO, NoteOverviewDTO } from '@/lib/types';
+import { api } from '@/lib/api-client';
+import type { NoteFolderDTO, NoteListItemDTO, NoteOrganizationDTO } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 export function NewNoteMenu({
@@ -79,324 +70,234 @@ export function NewNoteMenu({
   );
 }
 
-/** The contextual navigation of Notas. */
-export function NoteExplorer({
-  filters,
-  overview,
-  organization,
+/** What is done to the whole collection rather than to one note. */
+export function CollectionMenu({
   exporting,
-  onSelect,
-  onCreate,
   onOrganize,
   onImport,
   onExport,
 }: {
-  filters: Filters;
-  overview: NoteOverviewDTO;
-  organization: NoteOrganizationDTO;
   exporting: boolean;
-  /** Replaces the whole selection. */
-  onSelect: (filters: Filters) => void;
-  onCreate: (templateId?: string) => void;
   onOrganize: () => void;
   onImport: () => void;
   onExport: () => void;
 }) {
-  const { counts } = overview;
-  const inbox = (counts.pending_review ?? 0) + (counts.in_review ?? 0);
-  const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
-  const none = Object.values(filters).every((value) => !value);
-
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="px-2 pb-2">
-        <NewNoteMenu organization={organization} onCreate={onCreate}>
-          <Button size="sm" className="h-8 w-full gap-1.5 text-xs">
-            <FilePlus2 className="size-4" />
-            Nueva nota
-          </Button>
-        </NewNoteMenu>
-      </div>
-
-      <nav aria-label="Explorador de notas" className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 pb-3">
-        <ul className="space-y-px">
-          <Entry
-            icon={Inbox}
-            label="Bandeja de revisión"
-            count={inbox}
-            highlight={inbox > 0}
-            active={filters.view === 'review'}
-            onClick={() => onSelect({ view: 'review' })}
-          />
-          <Entry icon={FileText} label="Todas las notas" count={total} active={none} onClick={() => onSelect({})} />
-          <Entry
-            icon={User}
-            label="Mis notas"
-            count={overview.mine}
-            active={filters.collection === 'mine'}
-            onClick={() => onSelect({ collection: 'mine' })}
-          />
-          <Entry
-            icon={Clock}
-            label="Recientes"
-            title="Modificadas en los últimos 7 días"
-            count={overview.recent}
-            active={filters.collection === 'recent'}
-            onClick={() => onSelect({ collection: 'recent' })}
-          />
-          <Entry
-            icon={Star}
-            label="Favoritas"
-            count={overview.favorites.length}
-            active={filters.collection === 'favorite'}
-            onClick={() => onSelect({ collection: 'favorite' })}
-          />
-        </ul>
-
-        <Section id="explorer-status" title="Estados">
-          <ul className="space-y-px">
-            {NOTE_STATUSES.map((status) => (
-              <Entry
-                key={status}
-                marker={<StatusDot status={status} />}
-                label={NOTE_STATUS_LABELS[status]}
-                count={counts[status] ?? 0}
-                active={filters.view === status}
-                onClick={() => onSelect({ view: status })}
-              />
-            ))}
-          </ul>
-        </Section>
-
-        <Section id="explorer-folders" title="Carpetas">
-          {organization.folders.length === 0 ? (
-            <Hint>Sin carpetas todavía.</Hint>
-          ) : (
-            <FolderTree
-              folders={organization.folders}
-              selected={filters.folderId}
-              onSelect={(folderId) => onSelect({ folderId })}
-            />
-          )}
-        </Section>
-
-        <Section id="explorer-categories" title="Categorías" defaultOpen={false}>
-          {organization.categories.length === 0 && <Hint>Sin categorías.</Hint>}
-          <ul className="space-y-px">
-            {organization.categories.map((category) => (
-              <Entry
-                key={category.id}
-                icon={Archive}
-                label={category.name}
-                active={filters.category === category.slug}
-                onClick={() => onSelect({ category: category.slug })}
-              />
-            ))}
-          </ul>
-        </Section>
-
-        <Section id="explorer-tags" title="Etiquetas" defaultOpen={false}>
-          {organization.tags.length === 0 && <Hint>Sin etiquetas.</Hint>}
-          <ul className="flex flex-wrap gap-1">
-            {organization.tags.map((tag) => (
-              <li key={tag.id}>
-                <button
-                  type="button"
-                  aria-pressed={filters.tag === tag.name}
-                  onClick={() => onSelect({ tag: tag.name })}
-                  className={cn(
-                    'rounded-full border border-border px-2 py-0.5 text-xs transition-colors hover:bg-muted',
-                    filters.tag === tag.name && 'border-accent bg-accent-muted',
-                  )}
-                >
-                  #{tag.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Section>
-
-        <Section id="explorer-templates" title="Plantillas" defaultOpen={false}>
-          {organization.templates.length === 0 && <Hint>Sin plantillas.</Hint>}
-          <ul className="space-y-px">
-            {organization.templates.map((template) => (
-              <Entry
-                key={template.id}
-                icon={LayoutTemplate}
-                label={template.name}
-                title={`Crear una nota desde «${template.name}»`}
-                onClick={() => onCreate(template.id)}
-              />
-            ))}
-          </ul>
-        </Section>
-
-        <Section id="explorer-vaults" title="Vaults">
-          <ul className="space-y-px">
-            {['Vault principal', 'Vault descartes'].map((name) => (
-              <li key={name}>
-                <Link href="/notes/vault" className={ROW}>
-                  <Vault className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="truncate">{name}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      </nav>
-
-      <div className="flex flex-wrap gap-0.5 border-t border-border p-1.5">
-        <FooterButton icon={Settings2} label="Organizar" onClick={onOrganize} />
-        <FooterButton icon={Upload} label="Importar" title="Importar vault" onClick={onImport} />
-        <FooterButton
-          icon={exporting ? Loader2 : Download}
-          label="Exportar"
-          title="Exportar vault"
-          disabled={exporting}
-          onClick={onExport}
-        />
-      </div>
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8 shrink-0"
+          aria-label="Organizar, importar y exportar"
+          title="Organizar, importar y exportar"
+        >
+          <MoreHorizontal className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuItem onSelect={onOrganize} className="gap-2">
+          <Settings2 className="size-4" />
+          Organizar
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onImport} className="gap-2">
+          <Upload className="size-4" />
+          Importar vault
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onExport} disabled={exporting} className="gap-2">
+          <Download className="size-4" />
+          {exporting ? 'Exportando…' : 'Exportar vault (ZIP)'}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-function FooterButton({
-  icon: Icon,
-  label,
-  title,
-  disabled,
+export function ReviewInbox({
+  count,
+  active,
   onClick,
 }: {
-  icon: LucideIcon;
-  label: string;
-  title?: string;
-  disabled?: boolean;
+  count: number;
+  active: boolean;
   onClick: () => void;
 }) {
   return (
-    <Button
-      size="sm"
-      variant="ghost"
-      className="h-7 gap-1 px-2 text-[11px] text-muted-foreground"
-      title={title ?? label}
-      disabled={disabled}
+    <button
+      type="button"
+      aria-current={active ? 'true' : undefined}
       onClick={onClick}
+      className={cn(ROW, active && 'bg-muted font-medium')}
     >
-      <Icon className={cn('size-3.5', Icon === Loader2 && 'animate-spin')} />
-      {label}
-    </Button>
+      <Inbox className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">Bandeja de revisión</span>
+      <span
+        className={cn(
+          'text-[11px] tabular-nums text-muted-foreground',
+          count > 0 && 'rounded-full bg-accent px-1.5 text-accent-foreground',
+        )}
+      >
+        {count}
+      </span>
+    </button>
   );
 }
-
-const Hint = ({ children }: { children: ReactNode }) => (
-  <p className="px-1 text-[11px] text-muted-foreground">{children}</p>
-);
 
 const ROW =
   'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-muted/60';
 
-function Entry({
-  icon: Icon,
-  marker,
-  label,
-  title,
-  count,
-  highlight,
-  active,
-  onClick,
+type Page = { notes: NoteListItemDTO[]; nextOffset: number | null };
+
+/**
+ * Folders with their own notes inside. A folder asks for its notes when it is
+ * opened, and again when `version` says something changed.
+ */
+export function FolderNotes({
+  folders,
+  version,
+  sort,
+  renderNotes,
+  onCreateIn,
 }: {
-  icon?: LucideIcon;
-  marker?: ReactNode;
-  label: string;
-  title?: string;
-  count?: number;
-  highlight?: boolean;
-  active?: boolean;
-  onClick: () => void;
+  folders: NoteFolderDTO[];
+  version: unknown;
+  sort: string;
+  renderNotes: (notes: NoteListItemDTO[]) => ReactNode;
+  onCreateIn: (folderId: string) => void;
 }) {
-  return (
-    <li>
-      <button
-        type="button"
-        title={title}
-        aria-current={active ? 'true' : undefined}
-        onClick={onClick}
-        className={cn(ROW, active && 'bg-muted font-medium')}
-      >
-        {Icon ? <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : marker}
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-        {count !== undefined && (
-          <span
-            className={cn(
-              'tabular-nums text-[11px] text-muted-foreground',
-              highlight && 'rounded-full bg-accent px-1.5 text-accent-foreground',
+  const [opened, setOpened] = useStored<string[]>('agentdesk:notes:open-folders', []);
+
+  const branch = (parentId: string | null, depth: number): ReactNode =>
+    folders
+      .filter((folder) => folder.parentId === parentId)
+      .map((folder) => {
+        const open = opened.includes(folder.id);
+
+        return (
+          <li key={folder.id}>
+            <div className="group flex items-center" style={{ paddingLeft: depth * 12 }}>
+              <button
+                type="button"
+                aria-expanded={open}
+                onClick={() =>
+                  setOpened((current) =>
+                    current.includes(folder.id)
+                      ? current.filter((id) => id !== folder.id)
+                      : [...current, folder.id],
+                  )
+                }
+                className={ROW}
+              >
+                <ChevronRight
+                  className={cn('size-3 shrink-0 transition-transform', open && 'rotate-90')}
+                  aria-hidden
+                />
+                <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="truncate">{folder.name}</span>
+              </button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-6 shrink-0 text-muted-foreground focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                onClick={() => onCreateIn(folder.id)}
+                aria-label={`Nueva nota en ${folder.name}`}
+                title="Nueva nota aquí"
+              >
+                <Plus className="size-3.5" />
+              </Button>
+            </div>
+            {open && (
+              <ul>
+                {branch(folder.id, depth + 1)}
+                <li style={{ paddingLeft: (depth + 1) * 12 }}>
+                  <OwnNotes
+                    folderId={folder.id}
+                    version={version}
+                    sort={sort}
+                    renderNotes={renderNotes}
+                  />
+                </li>
+              </ul>
             )}
-          >
-            {count}
-          </span>
-        )}
-      </button>
-    </li>
+          </li>
+        );
+      });
+
+  return (
+    <Section id="explorer-folders" title="Carpetas">
+      {folders.length === 0 ? (
+        <p className="px-1 text-[11px] text-muted-foreground">Sin carpetas todavía.</p>
+      ) : (
+        <ul>{branch(null, 0)}</ul>
+      )}
+    </Section>
   );
 }
 
-function FolderTree({
-  folders,
-  selected,
-  onSelect,
+function OwnNotes({
+  folderId,
+  version,
+  sort,
+  renderNotes,
 }: {
-  folders: NoteFolderDTO[];
-  selected?: string;
-  onSelect: (id: string) => void;
+  folderId: string;
+  version: unknown;
+  sort: string;
+  renderNotes: (notes: NoteListItemDTO[]) => ReactNode;
 }) {
-  const [closed, setClosed] = useStored<string[]>('agentdesk:notes:closed-folders', []);
+  const [pages, setPages] = useState(1);
+  const [data, setData] = useState<{ notes: NoteListItemDTO[]; more: boolean } | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  const branch = (parentId: string | null, depth: number): ReactNode => (
-    <ul className="space-y-px">
-      {folders
-        .filter((folder) => folder.parentId === parentId)
-        .map((folder) => {
-          const parent = folders.some((other) => other.parentId === folder.id);
-          const open = !closed.includes(folder.id);
+  // The server's folder filter includes subfolders, which list their own.
+  const load = useCallback(async () => {
+    const notes: NoteListItemDTO[] = [];
+    let offset: number | null = 0;
+    for (let page = 0; page < pages && offset !== null; page += 1) {
+      const params = new URLSearchParams({ folderId, limit: '100', offset: String(offset) });
+      if (sort) params.set('sort', sort);
+      const next: Page = await api.get<Page>(`/api/notes?${params}`);
+      notes.push(...next.notes.filter((note) => note.folderId === folderId));
+      offset = next.nextOffset;
+    }
+    return { notes, more: offset !== null };
+  }, [folderId, sort, pages]);
 
-          return (
-            <li key={folder.id}>
-              <div className="flex items-center" style={{ paddingLeft: depth * 12 }}>
-                {parent ? (
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    aria-label={`${open ? 'Plegar' : 'Desplegar'} ${folder.name}`}
-                    onClick={() =>
-                      setClosed(
-                        open ? [...closed, folder.id] : closed.filter((id) => id !== folder.id),
-                      )
-                    }
-                    className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted"
-                  >
-                    <ChevronRight
-                      className={cn('size-3 transition-transform', open && 'rotate-90')}
-                    />
-                  </button>
-                ) : (
-                  <span className="size-5 shrink-0" />
-                )}
-                <button
-                  type="button"
-                  aria-current={selected === folder.id ? 'true' : undefined}
-                  onClick={() => onSelect(folder.id)}
-                  className={cn(ROW, 'px-1', selected === folder.id && 'bg-muted font-medium')}
-                >
-                  <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="truncate">{folder.name}</span>
-                </button>
-              </div>
-              {parent && open && branch(folder.id, depth + 1)}
-            </li>
-          );
-        })}
-    </ul>
+  useEffect(() => {
+    let cancelled = false;
+    load()
+      .then((next) => {
+        if (cancelled) return;
+        setData(next);
+        setFailed(false);
+      })
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [load, version]);
+
+  if (failed) {
+    return <p className="px-2 text-[11px] text-destructive">No se pudieron cargar las notas.</p>;
+  }
+  if (!data) return <p className="px-2 text-[11px] text-muted-foreground">Cargando…</p>;
+
+  return (
+    <>
+      {data.notes.length > 0 && renderNotes(data.notes)}
+      {data.notes.length === 0 && !data.more && (
+        <p className="px-2 py-0.5 text-[11px] text-muted-foreground">Sin notas propias.</p>
+      )}
+      {data.more && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-6 w-full text-[11px]"
+          onClick={() => setPages(pages + 1)}
+        >
+          Buscar más en esta carpeta
+        </Button>
+      )}
+    </>
   );
-
-  return <>{branch(null, 0)}</>;
 }

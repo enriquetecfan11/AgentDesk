@@ -18,6 +18,9 @@ Aplica las migraciones `0012_note_favorites` y `0013_vault_index` (solo añaden 
 - Navegación global en una barra superior compacta, en lugar de la barra lateral.
 - Notas rediseñada: explorador, listado, editor con pestañas y vista dividida, y panel de
   propiedades por pestañas. Favoritas por usuario y orden por título, creación o modificación.
+- Notas y los dos vaults comparten un marco de explorador, editor y panel derecho opcional
+  (Propiedades, Actividad y Enlaces). Carpetas y notas van en un único explorador y los filtros en un
+  desplegable. Las decisiones de revisión y el destino en Obsidian se muestran sobre la nota.
 - Un archivo dentro de `trash/` deja de representar a su nota sincronizada.
 
 ### Corregido

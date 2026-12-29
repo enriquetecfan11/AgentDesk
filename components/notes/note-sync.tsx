@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { ConfirmButton } from '@/components/notes/confirm-button';
+import type { NoteSyncController } from '@/components/notes/use-note-sync';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,94 +16,27 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api-client';
-import { formatTimestamp } from '@/lib/dates';
-import {
-  SYNC_STATUS_LABELS,
-  VAULT_LABELS,
-  type NoteSyncDTO,
-  type VaultId,
-} from '@/lib/obsidian/types';
+import { VAULT_LABELS, type NoteSyncDTO, type VaultId } from '@/lib/obsidian/types';
 import type { NoteDTO } from '@/lib/types';
-
-const POLL_MS = 2500;
 
 const fail = (error: unknown) =>
   toast.error(error instanceof Error ? error.message : 'No se pudo completar');
 
-/** The Obsidian side of the open note. */
-export function NoteSync({ note, onChanged }: { note: NoteDTO; onChanged: () => void }) {
-  const [sync, setSync] = useState<NoteSyncDTO | null>(null);
-  const [dialog, setDialog] = useState<VaultId | 'link' | 'compare' | null>(null);
-  const url = `/api/notes/${note.id}/obsidian`;
-  const waiting = useRef(false);
-
-  const load = useCallback(async () => {
-    try {
-      setSync(await api.get<NoteSyncDTO>(url));
-    } catch {
-      // The section stays as it was.
-    }
-  }, [url]);
-
-  useEffect(() => void load(), [load, note.revision]);
-
-  const pending = sync?.jobs.some((job) => job.status === 'queued' || job.status === 'running');
-
-  useEffect(() => {
-    if (pending) {
-      waiting.current = true;
-      const timer = setInterval(() => void load(), POLL_MS);
-      return () => clearInterval(timer);
-    }
-    if (waiting.current) {
-      waiting.current = false;
-      onChanged();
-    }
-  }, [pending, load, onChanged]);
-
-  async function send(body: Record<string, unknown>) {
-    try {
-      await api.post(url, body);
-      setDialog(null);
-      // An export may have approved or discarded the note.
-      if (body.action === 'export') onChanged();
-      await load();
-    } catch (error) {
-      fail(error);
-    }
-  }
-
-  async function unlink() {
-    try {
-      await api.del(url);
-      await load();
-    } catch (error) {
-      fail(error);
-    }
-  }
+/** Linking and keeping in step. State and export are in the bar over the note. */
+export function NoteSync({ controller }: { controller: NoteSyncController }) {
+  const { sync, setDialog, send, unlink } = controller;
 
   if (!sync) return <p className="text-xs text-muted-foreground">Cargando…</p>;
-  if (!sync.enabled && !sync.link) {
+  if (!sync.enabled) {
     return (
       <p className="text-xs text-muted-foreground">Integración desactivada (se activa en Ajustes).</p>
     );
   }
 
   const { link } = sync;
-  const last = sync.jobs[0];
-  const canExport = note.status !== 'archived';
 
   return (
     <div className="space-y-2 text-xs">
-      <p role="status" className="font-medium">
-        {pending ? 'En cola…' : SYNC_STATUS_LABELS[sync.status]}
-      </p>
-      {link && (
-        <p className="break-all text-muted-foreground">
-          {VAULT_LABELS[link.vault]} · {link.path}
-          {link.syncedAt && ` · v${link.syncedVersion}, ${formatTimestamp(link.syncedAt)}`}
-        </p>
-      )}
       {link?.syncedHash && (
         <details>
           <summary className="cursor-pointer text-muted-foreground">Detalles técnicos</summary>
@@ -111,66 +45,52 @@ export function NoteSync({ note, onChanged }: { note: NoteDTO; onChanged: () => 
           </p>
         </details>
       )}
-      {link?.message && <p className="text-amber-600 dark:text-amber-500">{link.message}</p>}
-      {last?.status === 'failed' && <p className="text-destructive">{last.error}</p>}
-      {pending && !sync.workerOnline && (
-        <p className="text-amber-600 dark:text-amber-500">El worker no responde.</p>
-      )}
-
-      {sync.enabled && (
-        <div className="flex flex-wrap gap-1">
-          {canExport && note.status !== 'discarded' && (
-            <Button size="sm" variant="outline" onClick={() => setDialog('main')}>
-              {note.status === 'approved' ? 'Exportar' : 'Aprobar y exportar'}
+      <div className="flex flex-wrap gap-1">
+        {link ? (
+          <>
+            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => void send({ action: 'sync' })}>
+              Sincronizar
             </Button>
-          )}
-          {canExport && note.status !== 'approved' && (
-            <Button size="sm" variant="outline" onClick={() => setDialog('discarded')}>
-              {note.status === 'discarded' ? 'Exportar a descartes' : 'Descartar y exportar'}
-            </Button>
-          )}
-          {link ? (
-            <>
-              <Button size="sm" variant="ghost" onClick={() => void send({ action: 'sync' })}>
-                Sincronizar
+            {link.externalHash && (
+              <Button size="sm" className="h-7 text-xs" onClick={() => setDialog('compare')}>
+                Resolver conflicto
               </Button>
-              {link.externalHash && (
-                <Button size="sm" onClick={() => setDialog('compare')}>
-                  Resolver conflicto
-                </Button>
-              )}
-              <ConfirmButton
-                title="¿Desvincular la nota?"
-                description="El archivo se queda donde está, sin cambios. La nota deja de sincronizarse."
-                action="Desvincular"
-                onConfirm={() => void unlink()}
-              >
-                <Button size="sm" variant="ghost">
-                  Desvincular
-                </Button>
-              </ConfirmButton>
-            </>
-          ) : (
-            <Button size="sm" variant="ghost" onClick={() => setDialog('link')}>
-              Vincular archivo
-            </Button>
-          )}
-        </div>
-      )}
+            )}
+            <ConfirmButton
+              title="¿Desvincular la nota?"
+              description="El archivo se queda donde está, sin cambios. La nota deja de sincronizarse."
+              action="Desvincular"
+              onConfirm={() => void unlink()}
+            >
+              <Button size="sm" variant="ghost" className="h-7 text-xs">
+                Desvincular
+              </Button>
+            </ConfirmButton>
+          </>
+        ) : (
+          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setDialog('link')}>
+            Vincular archivo
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
 
-      {sync.log.length > 0 && (
-        <details>
-          <summary className="cursor-pointer text-muted-foreground">Historial</summary>
-          <ul className="mt-1 space-y-1">
-            {sync.log.map((entry) => (
-              <li key={entry.id} className={entry.level === 'error' ? 'text-destructive' : ''}>
-                {formatTimestamp(entry.createdAt)} · {entry.message}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+/** Export, link and conflict dialogs. Rendered once for the open note. */
+export function NoteSyncDialogs({
+  note,
+  controller,
+}: {
+  note: NoteDTO;
+  controller: NoteSyncController;
+}) {
+  const { sync, dialog, setDialog, send } = controller;
+  if (!sync) return null;
+  const { link } = sync;
 
+  return (
+    <>
       {(dialog === 'main' || dialog === 'discarded') && (
         <ExportDialog
           vault={dialog}
@@ -230,7 +150,7 @@ export function NoteSync({ note, onChanged }: { note: NoteDTO; onChanged: () => 
           </DialogContent>
         </Dialog>
       )}
-    </div>
+    </>
   );
 }
 

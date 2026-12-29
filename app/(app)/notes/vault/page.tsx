@@ -7,9 +7,9 @@ export const dynamic = 'force-dynamic';
 export default async function VaultPage({
   searchParams,
 }: {
-  searchParams: Promise<{ file?: string; view?: string }>;
+  searchParams: Promise<{ file?: string; view?: string; vault?: string }>;
 }) {
-  const { file, view } = await searchParams;
+  const { file, view, vault } = await searchParams;
   const agents = await listAgents();
 
   return (
@@ -17,6 +17,7 @@ export default async function VaultPage({
       <VaultWorkspace
         agents={agents.map(({ id, name }) => ({ id, name }))}
         initialFileId={file ?? null}
+        initialVault={vault === 'discarded' ? 'discarded' : 'main'}
         initialView={view === 'proposals' ? 'proposals' : 'file'}
       />
     </div>

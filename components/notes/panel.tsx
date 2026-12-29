@@ -43,6 +43,7 @@ export function Panel({
   foldBelow = 0,
   open,
   onOpenChange,
+  onClose,
   className,
   children,
 }: {
@@ -57,6 +58,8 @@ export function Panel({
   /** Only for narrow screens. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** For a panel the parent shows and hides: its button closes it instead of folding. */
+  onClose?: () => void;
   className?: string;
   children: ReactNode;
 }) {
@@ -64,18 +67,18 @@ export function Panel({
   const [width, setWidth] = useStored(`agentdesk:panel:${id}:width`, initialWidth);
   const [choice, setFolded] = useStored<boolean | null>(`agentdesk:panel:${id}:folded`, null);
   const small = useMediaQuery(`(max-width: ${foldBelow - 1}px)`);
-  const folded = choice ?? small;
+  const folded = !onClose && (choice ?? small);
   const clamp = (value: number) => Math.min(max, Math.max(min, value));
 
   useEffect(() => {
     const toggle = (event: Event) => {
-      if ((event as CustomEvent<string>).detail !== id) return;
+      if (onClose || (event as CustomEvent<string>).detail !== id) return;
       if (wide) setFolded(!folded);
       else onOpenChange(!open);
     };
     window.addEventListener(TOGGLE_EVENT, toggle);
     return () => window.removeEventListener(TOGGLE_EVENT, toggle);
-  }, [id, wide, folded, open, onOpenChange, setFolded]);
+  }, [id, wide, folded, open, onOpenChange, onClose, setFolded]);
 
   if (!wide) {
     return (
@@ -133,9 +136,9 @@ export function Panel({
           variant="ghost"
           size="icon"
           className="size-6 text-muted-foreground"
-          onClick={() => setFolded(true)}
-          aria-label={`Plegar ${label}`}
-          title={`Plegar ${label}`}
+          onClick={onClose ?? (() => setFolded(true))}
+          aria-label={`${onClose ? 'Cerrar' : 'Plegar'} ${label}`}
+          title={`${onClose ? 'Cerrar' : 'Plegar'} ${label}`}
         >
           <Fold className="size-3.5" />
         </Button>

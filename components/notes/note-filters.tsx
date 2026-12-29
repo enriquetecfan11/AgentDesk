@@ -6,7 +6,12 @@ import { FilterSelect } from '@/components/notes/filter-select';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { NOTE_STATUSES, NOTE_STATUS_LABELS } from '@/lib/notes/lifecycle';
-import type { AgentDTO, AgentGroupDTO, NoteOrganizationDTO } from '@/lib/types';
+import type {
+  AgentDTO,
+  AgentGroupDTO,
+  NoteOrganizationDTO,
+  NoteOverviewDTO,
+} from '@/lib/types';
 
 export type Filters = {
   /** A lifecycle state or `review` for the inbox. */
@@ -40,12 +45,15 @@ export function FilterMenu({
   organization,
   agents,
   groups,
+  overview,
   onChange,
 }: {
   filters: Filters;
   organization: NoteOrganizationDTO;
   agents: AgentDTO[];
   groups: AgentGroupDTO[];
+  /** For the counts next to each collection and state. */
+  overview: NoteOverviewDTO;
   onChange: (filters: Filters) => void;
 }) {
   const active = Object.values(filters).filter(Boolean).length;
@@ -57,27 +65,44 @@ export function FilterMenu({
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-7 gap-1 px-2 text-[11px] text-muted-foreground"
+          size="icon"
+          className="relative size-8 shrink-0"
           aria-label={active ? `Filtros (${active} activos)` : 'Filtros'}
+          title="Filtros"
         >
-          <ListFilter className="size-3.5" />
-          Filtros
+          <ListFilter className="size-4" />
           {active > 0 && (
-            <span className="rounded-full bg-accent px-1.5 text-[10px] leading-4 text-accent-foreground">
+            <span className="absolute -right-0.5 -top-0.5 rounded-full bg-accent px-1 text-[10px] leading-4 text-accent-foreground">
               {active}
             </span>
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 space-y-2 p-3">
+      <PopoverContent
+        align="end"
+        className="max-h-[70vh] w-64 space-y-2 overflow-y-auto p-3"
+      >
+        <FilterSelect
+          label="Colección"
+          empty="Todas las notas"
+          value={filters.collection}
+          options={[
+            { value: 'mine', label: `Mis notas (${overview.mine})` },
+            { value: 'recent', label: `Recientes, 7 días (${overview.recent})` },
+            { value: 'favorite', label: `Favoritas (${overview.favorites.length})` },
+          ]}
+          onChange={set('collection')}
+        />
         <FilterSelect
           label="Estado"
           empty="Todos"
           value={filters.view}
           options={[
             { value: 'review', label: 'Por revisar' },
-            ...NOTE_STATUSES.map((status) => ({ value: status, label: NOTE_STATUS_LABELS[status] })),
+            ...NOTE_STATUSES.map((status) => ({
+              value: status,
+              label: `${NOTE_STATUS_LABELS[status]} (${overview.counts[status] ?? 0})`,
+            })),
           ]}
           onChange={set('view')}
         />

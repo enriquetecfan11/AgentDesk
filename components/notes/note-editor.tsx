@@ -1,28 +1,43 @@
 'use client';
 
 import {
-  ArrowLeft,
   Check,
   ChevronRight,
   Columns2,
   Eye,
-  Info,
   Loader2,
   Maximize2,
   Minimize2,
+  MoreHorizontal,
   Pencil,
   Star,
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
-import { useDeferredValue, useEffect, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { ConfirmButton } from '@/components/notes/confirm-button';
+import { AsideToggle, ExplorerButton } from '@/components/notes/knowledge-layout';
 import { MarkdownView } from '@/components/notes/markdown-view';
-import { NoteActions } from '@/components/notes/note-review';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
-import { NOTE_STATUS_LABELS, type NoteAction } from '@/lib/notes/lifecycle';
 import type { NoteDetailDTO, NoteRef } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -85,9 +100,10 @@ export function NoteEditor({
   onDelete,
   onOpenNote,
   onCreateNote,
-  onBack,
-  onTransition,
-  onShowDetails,
+  reviewBar,
+  asideOpen,
+  onToggleAside,
+  onShowExplorer,
 }: {
   detail: NoteDetailDTO;
   noteIndex: Map<string, NoteRef>;
@@ -105,10 +121,12 @@ export function NoteEditor({
   onDelete: () => void;
   onOpenNote: (id: string) => void;
   onCreateNote: (title: string) => void;
-  onBack: () => void;
-  onTransition: (action: NoteAction, comment: string) => Promise<boolean>;
+  /** State, decisions and destination, between the toolbar and the text. */
+  reviewBar: ReactNode;
+  asideOpen: boolean;
+  onToggleAside: () => void;
   /** Narrow screens only. */
-  onShowDetails?: () => void;
+  onShowExplorer: () => void;
 }) {
   const [stored] = useState(() => readDraft(detail.note.id));
   const [base, setBase] = useState<DraftBase>(stored?.base ?? baseOf(detail));
@@ -121,6 +139,7 @@ export function NoteEditor({
   const failed = useRef('');
   const touched = useRef(false);
   const preview = useDeferredValue(contentMd);
+  const [deleting, setDeleting] = useState(false);
 
   // Put away: restore it before changing anything.
   const locked = detail.note.status === 'archived' || detail.note.status === 'discarded';
@@ -224,15 +243,7 @@ export function NoteEditor({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-1.5">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 sm:hidden"
-          onClick={onBack}
-          aria-label="Volver a la lista"
-        >
-          <ArrowLeft className="size-4" />
-        </Button>
+        <ExplorerButton onClick={onShowExplorer} />
 
         <nav aria-label="Ruta de la nota" className="min-w-0 flex-1 basis-40">
           <ol className="flex min-w-0 items-center gap-0.5 text-xs text-muted-foreground">
@@ -290,64 +301,53 @@ export function NoteEditor({
           >
             <Star className={cn('size-3.5', favorite && 'fill-current text-accent')} />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="hidden size-7 sm:inline-flex"
-            onClick={onToggleFocus}
-            aria-pressed={focus}
-            aria-label="Modo concentración"
-            title="Modo concentración (Ctrl/⌘ .)"
-          >
-            {focus ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-          </Button>
-          {onShowDetails && !focus && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7"
-              onClick={onShowDetails}
-              aria-label="Detalles de la nota"
-              title="Detalles"
-            >
-              <Info className="size-3.5" />
-            </Button>
-          )}
-          <ConfirmButton
-            title={`¿Eliminar «${detail.note.title}»?`}
-            description="Se borrará la nota con su historial y comentarios. Los enlaces que apunten a ella quedarán sin destino."
-            action="Eliminar"
-            onConfirm={onDelete}
-          >
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7 text-muted-foreground hover:text-destructive"
-              aria-label={`Eliminar la nota ${detail.note.title}`}
-              title="Eliminar"
-            >
-              <Trash2 className="size-3.5" />
-            </Button>
-          </ConfirmButton>
+          {!focus && <AsideToggle open={asideOpen} onClick={onToggleAside} />}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7"
+                aria-label="Más opciones de la nota"
+                title="Más opciones"
+              >
+                <MoreHorizontal className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem onSelect={onToggleFocus} className="gap-2">
+                {focus ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+                {focus ? 'Salir de concentración' : 'Modo concentración'}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="gap-2 text-destructive focus:text-destructive"
+                onSelect={() => setDeleting(true)}
+              >
+                <Trash2 className="size-4" />
+                Eliminar…
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <AlertDialog open={deleting} onOpenChange={setDeleting}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>¿Eliminar «{detail.note.title}»?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Se borrará la nota con su historial y comentarios. Los enlaces que apunten a ella
+                  quedarán sin destino.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogAction onClick={onDelete}>Eliminar</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       </header>
 
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-1">
-        <span className="rounded-full border border-border px-2 py-0.5 text-[11px]">
-          {NOTE_STATUS_LABELS[detail.note.status]} · v{detail.note.version}
-        </span>
-        {locked && (
-          <span className="text-[11px] text-muted-foreground">Restáurala para editarla.</span>
-        )}
-        <div className="ml-auto flex flex-wrap items-center gap-1">
-          <NoteActions
-            status={detail.note.status}
-            // A decision is about the saved text, never about a draft.
-            disabled={dirty}
-            onTransition={onTransition}
-          />
-        </div>
-      </div>
+      {reviewBar}
 
       {conflict && (
         <div role="alert" className="space-y-1.5 border-b border-destructive/50 bg-destructive/10 px-3 py-2 text-xs">

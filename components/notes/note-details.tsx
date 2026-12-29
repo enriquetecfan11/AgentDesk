@@ -1,36 +1,27 @@
 'use client';
 
-import {
-  Check,
-  FolderSync,
-  History,
-  Link2,
-  MessageSquare,
-  SlidersHorizontal,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Check, History, Link2, SlidersHorizontal, TriangleAlert, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
+import { CommentBox } from '@/components/notes/comment-box';
 import { FilterSelect } from '@/components/notes/filter-select';
 import { NoteAccessDialog } from '@/components/notes/note-access-dialog';
-import { NoteActions, NoteComments, VersionHistory } from '@/components/notes/note-review';
 import { NoteSync } from '@/components/notes/note-sync';
+import { NoteTimeline } from '@/components/notes/note-timeline';
 import { Section } from '@/components/notes/section';
-import { StatusDot } from '@/components/notes/status-dot';
+import { SideTabs } from '@/components/notes/side-tabs';
+import type { NoteSyncController } from '@/components/notes/use-note-sync';
 import { Input } from '@/components/ui/input';
-import { useStored } from '@/hooks/use-stored';
 import { formatTimestamp } from '@/lib/dates';
-import { NOTE_STATUS_LABELS, type NoteAction } from '@/lib/notes/lifecycle';
+import { NOTE_STATUS_LABELS } from '@/lib/notes/lifecycle';
 import { slugifyTag } from '@/lib/notes/tags';
-import { SYNC_STATUS_LABELS, type SyncStatus } from '@/lib/obsidian/types';
+import { SYNC_STATUS_LABELS } from '@/lib/obsidian/types';
 import type {
   NoteAccessDTO,
   NoteDetailDTO,
   NoteOrganizationDTO,
   ProjectDTO,
 } from '@/lib/types';
-import { cn } from '@/lib/utils';
 
 const VISIBILITY = { private: 'Privada', shared: 'Compartida', workspace: 'Workspace' };
 
@@ -42,173 +33,85 @@ export type MetadataPatch = {
   suggestedTags?: string[];
 };
 
-type Tab = 'properties' | 'links' | 'history' | 'review' | 'obsidian';
-
-const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
-  { id: 'properties', label: 'Propiedades', icon: SlidersHorizontal },
-  { id: 'links', label: 'Enlaces', icon: Link2 },
-  { id: 'history', label: 'Historial', icon: History },
-  { id: 'review', label: 'Revisión', icon: MessageSquare },
-  { id: 'obsidian', label: 'Obsidian', icon: FolderSync },
-];
-
 /** Everything about the open note that is not its text. */
 export function NoteDetails({
   detail,
   organization,
   projects,
-  dirty,
-  syncStatus,
+  controller,
   onMetadata,
   onAccessChange,
-  onTransition,
   onComment,
   onOpenNote,
   onCreateNote,
-  onSynced,
 }: {
   detail: NoteDetailDTO;
   organization: NoteOrganizationDTO;
   projects: ProjectDTO[];
-  /** The editor holds unsaved text: decisions wait for it. */
-  dirty: boolean;
-  syncStatus?: SyncStatus;
+  controller: NoteSyncController;
   onMetadata: (patch: MetadataPatch) => Promise<boolean>;
   onAccessChange: (access: Omit<NoteAccessDTO, 'revision'>) => Promise<boolean>;
-  onTransition: (action: NoteAction, comment: string) => Promise<boolean>;
   onComment: (body: string) => Promise<boolean>;
   onOpenNote: (id: string) => void;
   onCreateNote: (title: string) => void;
-  onSynced: () => void;
 }) {
-  const [tab, setTab] = useStored<Tab>('agentdesk:notes:details-tab', 'properties');
-  const { note } = detail;
-  const current = TABS.find((candidate) => candidate.id === tab) ?? TABS[0];
-  const marks: Partial<Record<Tab, number>> = {
-    links: detail.backlinks.length,
-    review: detail.reviews.length,
-  };
+  const status = controller.sync?.status;
   const syncProblem =
-    syncStatus === 'conflict' ||
-    syncStatus === 'error' ||
-    syncStatus === 'missing' ||
-    syncStatus === 'duplicate';
-
-  function move(event: KeyboardEvent<HTMLDivElement>) {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
-    event.preventDefault();
-    const index = TABS.indexOf(current);
-    const next = TABS[(index + step + TABS.length) % TABS.length];
-    setTab(next.id);
-    event.currentTarget.querySelector<HTMLButtonElement>(`#note-tab-${next.id}`)?.focus();
-  }
+    status === 'conflict' || status === 'error' || status === 'missing' || status === 'duplicate';
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div
-        role="tablist"
-        aria-label="Detalles de la nota"
-        onKeyDown={move}
-        className="flex shrink-0 gap-0.5 border-b border-border px-2 pb-1"
-      >
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            id={`note-tab-${item.id}`}
-            type="button"
-            role="tab"
-            aria-selected={item.id === current.id}
-            aria-controls={`note-panel-${item.id}`}
-            tabIndex={item.id === current.id ? 0 : -1}
-            title={item.label}
-            aria-label={item.label}
-            onClick={() => setTab(item.id)}
-            className={cn(
-              'relative flex h-8 flex-1 items-center justify-center gap-1 rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground',
-              item.id === current.id && 'bg-muted text-foreground',
-            )}
-          >
-            <item.icon className="size-3.5" aria-hidden />
-            {marks[item.id] ? (
-              <span className="text-[10px] tabular-nums">{marks[item.id]}</span>
-            ) : null}
-            {item.id === 'obsidian' && syncProblem && (
-              <span className="absolute right-1 top-1 size-1.5 rounded-full bg-destructive">
-                <span className="sr-only">{SYNC_STATUS_LABELS[syncStatus!]}</span>
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-        <h2 className="px-1 pb-2 text-xs font-semibold">{current.label}</h2>
-
-        {current.id === 'properties' && (
-          <TabPanel id="properties">
-            <Properties
-              detail={detail}
-              organization={organization}
-              projects={projects}
-              onMetadata={onMetadata}
-              onAccessChange={onAccessChange}
+    <SideTabs
+      label="Detalles de la nota"
+      tabs={[
+        {
+          id: 'properties',
+          label: 'Propiedades',
+          icon: SlidersHorizontal,
+          mark: syncProblem ? (
+            <TriangleAlert
+              className="size-3 shrink-0 text-destructive"
+              aria-label={SYNC_STATUS_LABELS[status]}
             />
-          </TabPanel>
-        )}
-        {current.id === 'links' && (
-          <TabPanel id="links">
+          ) : undefined,
+          content: (
+            <>
+              <Properties
+                detail={detail}
+                organization={organization}
+                projects={projects}
+                onMetadata={onMetadata}
+                onAccessChange={onAccessChange}
+              />
+              <Section id="note-obsidian" title="Obsidian">
+                <NoteSync controller={controller} />
+              </Section>
+            </>
+          ),
+        },
+        {
+          id: 'activity',
+          label: 'Actividad',
+          icon: History,
+          content: (
+            <>
+              <CommentBox key={detail.note.id} onComment={onComment} />
+              <NoteTimeline key={`timeline-${detail.note.id}`} detail={detail} sync={controller.sync} />
+            </>
+          ),
+        },
+        {
+          id: 'links',
+          label: 'Enlaces',
+          icon: Link2,
+          mark: detail.backlinks.length ? (
+            <span className="text-[10px] tabular-nums">{detail.backlinks.length}</span>
+          ) : undefined,
+          content: (
             <NoteRelations detail={detail} onOpenNote={onOpenNote} onCreateNote={onCreateNote} />
-          </TabPanel>
-        )}
-        {current.id === 'history' && (
-          <TabPanel id="history">
-            <VersionHistory key={note.id} noteId={note.id} revision={note.revision} />
-          </TabPanel>
-        )}
-        {current.id === 'review' && (
-          <TabPanel id="review">
-            <p className="flex items-center gap-1.5 text-xs">
-              <StatusDot status={note.status} />
-              {NOTE_STATUS_LABELS[note.status]} · v{note.version}
-              {note.approvedVersion !== null && ` · aprobada la v${note.approvedVersion}`}
-            </p>
-            <div className="flex flex-wrap items-center gap-1">
-              <NoteActions status={note.status} disabled={dirty} onTransition={onTransition} />
-            </div>
-            {dirty && (
-              <p className="text-[11px] text-muted-foreground">
-                Las decisiones se toman sobre el texto guardado.
-              </p>
-            )}
-            <NoteComments reviews={detail.reviews} onComment={onComment} />
-          </TabPanel>
-        )}
-        {/* Stays mounted: it follows a queued sync job while another tab is shown. */}
-        <div
-          role="tabpanel"
-          id="note-panel-obsidian"
-          aria-labelledby="note-tab-obsidian"
-          hidden={current.id !== 'obsidian'}
-          className="px-1"
-        >
-          <NoteSync note={note} onChanged={onSynced} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function TabPanel({ id, children }: { id: Tab; children: ReactNode }) {
-  return (
-    <div
-      role="tabpanel"
-      id={`note-panel-${id}`}
-      aria-labelledby={`note-tab-${id}`}
-      className="space-y-2 px-1 animate-in fade-in-0"
-    >
-      {children}
-    </div>
+          ),
+        },
+      ]}
+    />
   );
 }
 

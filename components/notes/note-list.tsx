@@ -103,6 +103,7 @@ export function NoteList({
   favorites,
   sync,
   folderNames,
+  compact,
   onOpen,
   onToggleFavorite,
   onTransition,
@@ -115,6 +116,8 @@ export function NoteList({
   favorites: Set<string>;
   sync: Record<string, SyncStatus>;
   folderNames: Map<string, string>;
+  /** Title and state only, for the notes inside a folder. */
+  compact?: boolean;
   onOpen: (id: string) => void;
   onToggleFavorite: (id: string) => void;
   onTransition: (note: NoteListItemDTO, action: NoteAction) => void;
@@ -177,17 +180,28 @@ export function NoteList({
                 type="button"
                 onClick={() => onOpen(note.id)}
                 aria-current={note.id === selectedId ? 'true' : undefined}
-                className="flex w-full flex-col gap-0.5 px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className={cn(
+                  'flex w-full flex-col gap-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                  compact ? 'px-2 py-1' : 'px-3 py-2',
+                )}
               >
                 <span className="flex items-center gap-1 pr-6">
+                  {compact && <StatusDot status={note.status} />}
+                  {compact && <span className="sr-only">{NOTE_STATUS_LABELS[note.status]}</span>}
+                  {compact && broken && (
+                    <TriangleAlert className="size-3 shrink-0 text-destructive" aria-label="Problema de sincronización" />
+                  )}
                   {favorites.has(note.id) && (
                     <Star className="size-3 shrink-0 fill-current text-accent" aria-label="Favorita" />
                   )}
-                  <span className="truncate text-[13px] font-medium">{note.title}</span>
+                  <span className={cn('truncate', compact ? 'text-xs' : 'text-[13px] font-medium')}>
+                    {note.title}
+                  </span>
                 </span>
-                {note.excerpt && (
+                {!compact && note.excerpt && (
                   <span className="truncate text-xs text-muted-foreground">{note.excerpt}</span>
                 )}
+                {!compact && (
                 <span className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
                   <span className="inline-flex shrink-0 items-center gap-1">
                     <StatusDot status={note.status} />
@@ -218,7 +232,8 @@ export function NoteList({
                     {formatTimestamp(note.updatedAt)}
                   </span>
                 </span>
-                {organization.length > 0 && (
+                )}
+                {!compact && organization.length > 0 && (
                   <span className="truncate text-[11px] text-muted-foreground/80">
                     {organization.join(' · ')}
                   </span>
@@ -230,7 +245,7 @@ export function NoteList({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="absolute right-1 top-1 size-6 text-muted-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                    className="absolute right-1 top-0.5 size-6 text-muted-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 md:opacity-0 md:group-hover:opacity-100"
                     aria-label={`Acciones de ${note.title}`}
                   >
                     <MoreHorizontal className="size-3.5" />

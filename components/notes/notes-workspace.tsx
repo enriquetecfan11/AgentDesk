@@ -1,6 +1,6 @@
 'use client';
 
-import { FilePlus2, FolderTree, Loader2, Search, Upload, X } from 'lucide-react';
+import { FilePlus2, Loader2, Search, Upload, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -12,12 +12,28 @@ import {
   type DraftBase,
   type EditorMode,
 } from '@/components/notes/note-editor';
-import { NewNoteMenu, NoteExplorer } from '@/components/notes/note-explorer';
+import {
+  AsidePanel,
+  ExplorerButton,
+  KnowledgeLayout,
+  SourceSwitcher,
+  useAsideState,
+} from '@/components/notes/knowledge-layout';
+import {
+  CollectionMenu,
+  FolderNotes,
+  NewNoteMenu,
+  ReviewInbox,
+} from '@/components/notes/note-explorer';
 import { FilterMenu, filterParams, type Filters } from '@/components/notes/note-filters';
 import { NoteImportDialog, type ImportSummary } from '@/components/notes/note-import-dialog';
 import { NoteList, SortMenu } from '@/components/notes/note-list';
+import { NoteSyncDialogs } from '@/components/notes/note-sync';
 import { OrganizationDialog } from '@/components/notes/organization-dialog';
-import { Panel, togglePanel, useWideScreen } from '@/components/notes/panel';
+import { togglePanel } from '@/components/notes/panel';
+import { ReviewBar } from '@/components/notes/review-bar';
+import { Section } from '@/components/notes/section';
+import { useNoteSync } from '@/components/notes/use-note-sync';
 import { Button } from '@/components/ui/button';
 import {
   CommandDialog,
@@ -52,7 +68,8 @@ const PAGE = 100;
 const MAX_TABS = 12;
 
 /**
- * The knowledge hub: explorer, list, tabbed editor and properties.
+ * The knowledge hub: one explorer of folders and notes, the tabbed editor and,
+ * on request, properties, activity and links.
  *
  * Lists and counts are always asked to the server, so filtering and search see
  * the whole vault. Writes to a note run one at a time on the revision last
@@ -75,7 +92,6 @@ export function NotesWorkspace({
   groups: AgentGroupDTO[];
   initialNoteId?: string;
 }) {
-  const wide = useWideScreen();
   const [page, setPage] = useState(initialPage);
   const [overview, setOverview] = useState(initialOverview);
   const [organization, setOrganization] = useState(initialOrganization);
@@ -91,8 +107,9 @@ export function NotesWorkspace({
   const [attempt, setAttempt] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [organizing, setOrganizing] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  // Narrow screens: without a note in the address, start on the explorer.
+  const [explorerOpen, setExplorerOpen] = useState(!initialNoteId);
+  const [asideOpen, setAsideOpen] = useAsideState();
   const [switching, setSwitching] = useState(false);
   const [focus, setFocus] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -105,7 +122,6 @@ export function NotesWorkspace({
   // Deleted here: a late autosave of theirs is dropped.
   const deleted = useRef(new Set<string>());
   const [exporting, setExporting] = useState(false);
-  const [pane, setPane] = useState<'list' | 'editor'>(initialNoteId ? 'editor' : 'list');
   // The last state received of each note: what writes are based on.
   const known = useRef(new Map<string, NoteDetailDTO['note']>());
   // Writes run one at a time, so the editor never conflicts with itself.
@@ -199,7 +215,7 @@ export function NotesWorkspace({
   const open = useCallback((id: string) => {
     setSelectedId(id);
     setDirty(false);
-    setPane('editor');
+    setExplorerOpen(false);
   }, []);
 
   // The worker, or an export decision, changed the note behind this screen.
@@ -207,6 +223,10 @@ export function NotesWorkspace({
     setAttempt((count) => count + 1);
     void refresh();
   }, [refresh]);
+
+  // The one on screen may still be the previous selection.
+  const shown = detail && detail.note.id === selectedId ? detail : null;
+  const noteSync = useNoteSync(shown?.note ?? null, reloadSynced);
 
   const noteIndex = useMemo(() => {
     const index = new Map<string, NoteRef>();
@@ -370,14 +390,14 @@ export function NotesWorkspace({
   );
 
   const createNote = useCallback(
-    async (title?: string, template?: string) => {
+    async (title?: string, template?: string, folderId?: string) => {
       try {
         const created = await api.post<NoteDetailDTO>('/api/notes', {
           title: (title ?? untitledName(overview.titles)).trim(),
           contentMd: '',
           template,
           // A note started while filtering lands where one is looking.
-          folderId: filters.folderId,
+          folderId: folderId ?? filters.folderId,
           category: template ? undefined : filters.category,
         });
 
@@ -417,7 +437,7 @@ export function NotesWorkspace({
         window.localStorage.removeItem(draftKey(id));
         toast.success('Nota eliminada');
         closeTab(id);
-        if (id === selectedId) setPane('list');
+        if (id === selectedId) setExplorerOpen(true);
         void refresh();
       } catch (error) {
         reportFailure(error);
@@ -527,10 +547,10 @@ export function NotesWorkspace({
         }
       } else if (event.code === 'KeyB') {
         handled();
-        togglePanel('note-explorer');
+        togglePanel('knowledge-explorer');
       } else if (event.code === 'KeyI') {
         handled();
-        togglePanel('note-details');
+        setAsideOpen(!asideOpen);
       }
       return;
     }
@@ -592,13 +612,10 @@ export function NotesWorkspace({
   const folderNames = new Map(organization.folders.map((folder) => [folder.id, folder.path]));
   const favorites = new Set(overview.favorites);
   const titleById = new Map(overview.titles.map((note) => [note.id, note.title]));
-  // The one on screen may still be the previous selection.
-  const shown = detail && detail.note.id === selectedId ? detail : null;
 
   function select(next: Filters) {
     setFilters(next);
-    setFiltersOpen(false);
-    setPane('list');
+    setExplorerOpen(true);
   }
 
   function crumbs(folderId: string | null) {
@@ -623,71 +640,68 @@ export function NotesWorkspace({
             ? 'Ninguna nota coincide. Cambia o limpia los filtros.'
             : 'Todavía no hay notas.';
 
-  return (
-    <div className="flex h-full">
-      <Panel
-        id="note-explorer"
-        label="explorador"
-        side="left"
-        initialWidth={220}
-        min={180}
-        max={340}
-        foldBelow={1280}
-        open={filtersOpen}
-        onOpenChange={setFiltersOpen}
-      >
-        <NoteExplorer
-          filters={filters}
-          overview={overview}
-          organization={organization}
-          exporting={exporting}
-          onSelect={select}
-          onCreate={(template) => {
-            setFiltersOpen(false);
-            void createNote(undefined, template);
-          }}
-          onOrganize={() => {
-            setFiltersOpen(false);
-            setOrganizing(true);
-          }}
-          onImport={() => {
-            setFiltersOpen(false);
-            setImportOpen(true);
-          }}
-          onExport={() => void exportVault()}
-        />
-      </Panel>
+  const list = (notes: NoteListItemDTO[], compact = false) => (
+    <NoteList
+      notes={notes}
+      compact={compact}
+      loading={listState === 'loading'}
+      emptyMessage={emptyMessage}
+      selectedId={selectedId}
+      favorites={favorites}
+      sync={overview.sync}
+      folderNames={folderNames}
+      onOpen={open}
+      onToggleFavorite={(id) => void toggleFavorite(id)}
+      onTransition={transitionFromList}
+      onDelete={(note) => void deleteNote(note.id, note.revision)}
+    />
+  );
 
-      <ListColumn hidden={pane === 'editor'}>
-        <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5">
-          {!wide && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-8 shrink-0"
-              onClick={() => setFiltersOpen(true)}
-              aria-label="Explorador"
-              title="Explorador"
-            >
-              <FolderTree className="size-4" />
-            </Button>
-          )}
+  const results = (
+    <>
+      {list(page.notes)}
+      {page.nextOffset !== null && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full text-xs"
+          disabled={listState === 'loading'}
+          onClick={() => void loadList(page.nextOffset!)}
+        >
+          Cargar más
+        </Button>
+      )}
+    </>
+  );
+
+  const explorer = (
+    <div className="flex h-full min-h-0 flex-1 flex-col">
+      <div className="space-y-1.5 px-2 pb-1.5 pt-1">
+        <SourceSwitcher current="agentdesk" />
+        <div className="flex items-center gap-1">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar en título y contenido…"
-              aria-label="Buscar notas"
+              placeholder="Buscar notas…"
+              aria-label="Buscar en título y contenido"
               className="h-8 pl-7 text-xs"
             />
           </div>
+          <FilterMenu
+            filters={filters}
+            organization={organization}
+            agents={agents}
+            groups={groups}
+            overview={overview}
+            onChange={setFilters}
+          />
           <NewNoteMenu
             organization={organization}
             onCreate={(template) => void createNote(undefined, template)}
           >
             <Button
-              variant="ghost"
               size="icon"
               className="size-8 shrink-0"
               aria-label="Nueva nota"
@@ -696,64 +710,91 @@ export function NotesWorkspace({
               <FilePlus2 className="size-4" />
             </Button>
           </NewNoteMenu>
-        </div>
-
-        <div className="flex items-center gap-1 border-b border-border px-1 pb-1">
-          <FilterMenu
-            filters={filters}
-            organization={organization}
-            agents={agents}
-            groups={groups}
-            onChange={setFilters}
+          <CollectionMenu
+            exporting={exporting}
+            onOrganize={() => {
+              setExplorerOpen(false);
+              setOrganizing(true);
+            }}
+            onImport={() => {
+              setExplorerOpen(false);
+              setImportOpen(true);
+            }}
+            onExport={() => void exportVault()}
           />
-          <SortMenu sort={sort} searching={Boolean(query.trim())} onChange={setSort} />
-          <span role="status" className="ml-auto flex items-center gap-1 pr-2 text-[11px] text-muted-foreground">
-            {listState === 'loading' && <Loader2 className="size-3 animate-spin" aria-label="Cargando" />}
-            {page.total === 1 ? '1 nota' : `${page.total} notas`}
-          </span>
         </div>
+        <ReviewInbox
+          count={(overview.counts.pending_review ?? 0) + (overview.counts.in_review ?? 0)}
+          active={filters.view === 'review'}
+          onClick={() => select(filters.view === 'review' ? {} : { view: 'review' })}
+        />
+      </div>
 
-        {listState === 'error' && (
-          <div role="alert" className="border-b border-border px-3 py-2 text-xs text-destructive">
-            No se pudo cargar la lista.{' '}
-            <button type="button" className="underline" onClick={() => void loadList()}>
-              Reintentar
-            </button>
+      <div className="flex items-center gap-1 border-y border-border px-1 py-0.5">
+        <span role="status" className="flex items-center gap-1 pl-2 text-[11px] text-muted-foreground">
+          {listState === 'loading' && <Loader2 className="size-3 animate-spin" aria-label="Cargando" />}
+          {page.total === 1 ? '1 nota' : `${page.total} notas`}
+        </span>
+        {filtering && (
+          <button
+            type="button"
+            className="rounded px-1 text-[11px] underline"
+            onClick={() => {
+              setFilters({});
+              setQuery('');
+            }}
+          >
+            Limpiar
+          </button>
+        )}
+        <div className="ml-auto">
+          <SortMenu sort={sort} searching={Boolean(query.trim())} onChange={setSort} />
+        </div>
+      </div>
+
+      {listState === 'error' && (
+        <div role="alert" className="border-b border-border px-3 py-2 text-xs text-destructive">
+          No se pudo cargar la lista.{' '}
+          <button type="button" className="underline" onClick={() => void loadList()}>
+            Reintentar
+          </button>
+        </div>
+      )}
+
+      <nav aria-label="Explorador de notas" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {filtering ? (
+          results
+        ) : (
+          <div className="space-y-2 py-1">
+            <div className="px-1">
+              <FolderNotes
+                folders={organization.folders}
+                version={page}
+                sort={sort === 'updated' ? '' : sort}
+                renderNotes={(notes) => list(notes, true)}
+                onCreateIn={(folderId) => void createNote(undefined, undefined, folderId)}
+              />
+            </div>
+            <div className="px-1">
+              <Section id="explorer-notes" title="Todas las notas">
+                <div className="-mx-2">{results}</div>
+              </Section>
+            </div>
           </div>
         )}
+      </nav>
+    </div>
+  );
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <NoteList
-            notes={page.notes}
-            loading={listState === 'loading'}
-            emptyMessage={emptyMessage}
-            selectedId={selectedId}
-            favorites={favorites}
-            sync={overview.sync}
-            folderNames={folderNames}
-            onOpen={open}
-            onToggleFavorite={(id) => void toggleFavorite(id)}
-            onTransition={transitionFromList}
-            onDelete={(note) => void deleteNote(note.id, note.revision)}
-          />
-          {page.nextOffset !== null && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="w-full text-xs"
-              disabled={listState === 'loading'}
-              onClick={() => void loadList(page.nextOffset!)}
-            >
-              Cargar más
-            </Button>
-          )}
-        </div>
-      </ListColumn>
-
+  return (
+    <KnowledgeLayout
+      explorer={explorer}
+      explorerOpen={explorerOpen}
+      onExplorerOpenChange={setExplorerOpen}
+    >
       <section
         className={cn(
           'flex min-w-0 flex-1 flex-col',
-          pane === 'list' && !focus && 'hidden sm:flex',
           focus && 'fixed inset-0 z-40 bg-background animate-in fade-in-0',
         )}
         aria-label="Nota"
@@ -803,6 +844,12 @@ export function NotesWorkspace({
           </nav>
         )}
 
+        {!shown && (
+          <div className="px-2 pt-1 lg:hidden">
+            <ExplorerButton onClick={() => setExplorerOpen(true)} />
+          </div>
+        )}
+
         {shown ? (
           <NoteEditor
             key={shown.note.id}
@@ -821,9 +868,18 @@ export function NotesWorkspace({
             onDelete={() => void deleteNote(shown.note.id)}
             onOpenNote={open}
             onCreateNote={(title) => void createNote(title)}
-            onBack={() => setPane('list')}
-            onTransition={transitionSelected}
-            onShowDetails={wide ? undefined : () => setDetailsOpen(true)}
+            reviewBar={
+              <ReviewBar
+                key={shown.note.id}
+                detail={shown}
+                dirty={dirty}
+                controller={noteSync}
+                onTransition={transitionSelected}
+              />
+            }
+            asideOpen={asideOpen}
+            onToggleAside={() => setAsideOpen(!asideOpen)}
+            onShowExplorer={() => setExplorerOpen(true)}
           />
         ) : loading ? (
           <div className="space-y-3 p-6" aria-label="Cargando nota">
@@ -851,37 +907,27 @@ export function NotesWorkspace({
       </section>
 
       {shown && !focus && (
-        <Panel
-          id="note-details"
-          label="propiedades"
-          side="right"
-          initialWidth={280}
-          min={240}
-          max={440}
-          foldBelow={1280}
-          open={detailsOpen}
-          onOpenChange={setDetailsOpen}
-        >
+        <AsidePanel open={asideOpen} onOpenChange={setAsideOpen}>
           <NoteDetails
             key={shown.note.id}
             detail={shown}
             organization={organization}
             projects={projects}
-            dirty={dirty}
-            syncStatus={overview.sync[shown.note.id]}
+            controller={noteSync}
             onMetadata={changeMetadata}
-            onSynced={reloadSynced}
             onAccessChange={changeAccess}
-            onTransition={transitionSelected}
             onComment={commentSelected}
             onOpenNote={(id) => {
-              setDetailsOpen(false);
+              // A sheet would cover the note it just opened.
+              if (window.matchMedia('(max-width: 1023px)').matches) setAsideOpen(false);
               open(id);
             }}
             onCreateNote={(title) => void createNote(title)}
           />
-        </Panel>
+        </AsidePanel>
       )}
+
+      {shown && <NoteSyncDialogs key={shown.note.id} note={shown.note} controller={noteSync} />}
 
       <CommandDialog open={switching} onOpenChange={setSwitching}>
         <CommandInput placeholder="Abrir una nota…" />
@@ -912,38 +958,7 @@ export function NotesWorkspace({
         onChanged={reloadOrganization}
       />
       <NoteImportDialog open={importOpen} onOpenChange={setImportOpen} onImported={handleImported} />
-    </div>
-  );
-}
-
-/** The list: a resizable, foldable column, full width on a phone. */
-function ListColumn({ hidden, children }: { hidden: boolean; children: React.ReactNode }) {
-  const wide = useWideScreen();
-
-  if (wide) {
-    return (
-      <Panel
-        id="note-list"
-        label="lista"
-        side="left"
-        initialWidth={300}
-        open={false}
-        onOpenChange={() => undefined}
-      >
-        {children}
-      </Panel>
-    );
-  }
-
-  return (
-    <aside
-      className={cn(
-        'flex w-full min-w-0 flex-col overflow-hidden border-r border-border sm:w-72 sm:shrink-0',
-        hidden && 'hidden sm:flex',
-      )}
-    >
-      {children}
-    </aside>
+    </KnowledgeLayout>
   );
 }
 
@@ -964,7 +979,7 @@ function EmptyPane({
         </h2>
         <p className="text-sm text-muted-foreground">
           {hasNotes
-            ? 'Selecciona una nota de la lista para leerla o editarla.'
+            ? 'Selecciona una nota del explorador para leerla o editarla.'
             : 'Markdown con enlaces [[entre notas]] y backlinks. Empieza en blanco, desde una plantilla o importa un vault.'}
         </p>
         <div className="flex items-center justify-center gap-2">

@@ -1,23 +1,42 @@
 'use client';
 
-import { Download, FolderInput, History, Loader2, RotateCcw, Save, Trash2 } from 'lucide-react';
+import {
+  Download,
+  FolderInput,
+  History,
+  Link2,
+  Loader2,
+  MoreHorizontal,
+  Save,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import { AsidePanel, AsideToggle, ExplorerButton } from '@/components/notes/knowledge-layout';
 import { MarkdownView } from '@/components/notes/markdown-view';
 import { Section } from '@/components/notes/section';
+import { SideTabs } from '@/components/notes/side-tabs';
 import { runOperation } from '@/components/vault/operations';
+import { VaultTimeline } from '@/components/vault/vault-timeline';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api-client';
 import { formatTimestamp } from '@/lib/dates';
 import { normalizeTitle } from '@/lib/notes/wikilinks';
 import { VAULT_LABELS } from '@/lib/obsidian/types';
 import type { NoteRef } from '@/lib/types';
-import { cn } from '@/lib/utils';
 import { isImagePath, renderableBody } from '@/lib/vault/meta';
-import type { VaultFileDTO, VaultVersionDTO, Visibility } from '@/lib/vault/types';
+import type { VaultFileDTO, Visibility } from '@/lib/vault/types';
 
 export type AgentRef = { id: string; name: string };
 
@@ -40,6 +59,9 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 export function VaultFile({
   file,
   agents,
+  asideOpen,
+  onAsideChange,
+  onShowExplorer,
   onOpen,
   onChanged,
   onCreate,
@@ -48,6 +70,10 @@ export function VaultFile({
 }: {
   file: VaultFileDTO;
   agents: AgentRef[];
+  asideOpen: boolean;
+  onAsideChange: (open: boolean) => void;
+  /** Narrow screens only. */
+  onShowExplorer: () => void;
   onOpen: (id: string) => void;
   /** Reload the file and the tree. */
   onChanged: () => Promise<void> | void;
@@ -127,11 +153,89 @@ export function VaultFile({
 
   const isNote = file.kind === 'note';
 
+  const properties = (
+    <>
+      {file.note && (
+        <p className="rounded-md border border-border px-2 py-1.5">
+          Sincronizada con la nota{' '}
+          <Link href={`/notes?note=${file.note.noteId}`} className="underline">
+            {file.note.title}
+          </Link>
+          . Un cambio aquí entra en ella pendiente de revisión.
+        </p>
+      )}
+
+      <Section id="vault-properties" title="Propiedades">
+        <dl className="space-y-1">
+          {[
+            ['Vault', VAULT_LABELS[file.vault]],
+            ['Ruta', file.path],
+            ...Object.entries(file.frontmatter).map(([key, value]) => [
+              key,
+              Array.isArray(value) ? value.join(', ') : value,
+            ]),
+            ['Indexado', formatTimestamp(file.updatedAt)],
+          ].map(([term, value], index) => (
+            <div key={`${index}-${term}`} className="flex gap-2">
+              <dt className="w-24 shrink-0 truncate text-muted-foreground">{term}</dt>
+              <dd className="min-w-0 break-words">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {file.tags.length > 0 && (
+          <ul className="flex flex-wrap gap-1">
+            {file.tags.map((tag) => (
+              <li key={tag} className="rounded-full border border-border px-2 py-0.5">
+                #{tag}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section id="vault-access" title="Acceso de agentes" defaultOpen={false}>
+        <Access key={`${file.id}:${file.visibility}:${file.shares.length}`} file={file} agents={agents} onChanged={onChanged} />
+      </Section>
+    </>
+  );
+
+  const relations = (
+    <>
+      <p className="text-[11px] text-muted-foreground">Enlaza con</p>
+      {file.links.length === 0 && <p className="text-muted-foreground">Sin enlaces salientes.</p>}
+      <ul className="space-y-0.5">
+        {file.links.map((link, index) => (
+          <li key={`${index}-${link.target}`}>
+            {link.id ? (
+              <button type="button" className="max-w-full truncate text-left underline" onClick={() => onOpen(link.id!)}>
+                {link.target}
+              </button>
+            ) : (
+              <span className="text-muted-foreground">{link.target} · sin destino</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="pt-2 text-[11px] text-muted-foreground">Enlazan aquí ({file.backlinks.length})</p>
+      {file.backlinks.length === 0 && <p className="text-muted-foreground">Nada enlaza a esta nota.</p>}
+      <ul className="space-y-0.5">
+        {file.backlinks.map((link) => (
+          <li key={link.id}>
+            <button type="button" className="max-w-full truncate text-left underline" title={link.path} onClick={() => onOpen(link.id)}>
+              {link.title}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2">
-          <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+    <>
+      <section aria-label="Archivo" className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-1.5">
+          <ExplorerButton onClick={onShowExplorer} />
+          <div className="min-w-0 flex-1 basis-40">
             <h1 className="truncate text-sm font-semibold">{file.title}</h1>
             <p className="truncate text-[11px] text-muted-foreground">
               {VAULT_LABELS[file.vault]} / {file.path}
@@ -155,14 +259,25 @@ export function VaultFile({
               </Button>
             </>
           )}
-          <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={onMove}>
-            <FolderInput className="size-3.5" />
-            Mover
-          </Button>
-          <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs text-destructive" onClick={onDelete}>
-            <Trash2 className="size-3.5" />
-            Eliminar
-          </Button>
+          <AsideToggle open={asideOpen} onClick={() => onAsideChange(!asideOpen)} />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="size-7" aria-label="Más opciones del archivo" title="Más opciones">
+                <MoreHorizontal className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onSelect={onMove} className="gap-2">
+                <FolderInput className="size-4" />
+                Mover o renombrar
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={onDelete} className="gap-2 text-destructive focus:text-destructive">
+                <Trash2 className="size-4" />
+                Eliminar…
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </header>
 
         {conflict && (
@@ -223,81 +338,41 @@ export function VaultFile({
             />
           )}
         </div>
-      </div>
+      </section>
 
-      <aside
-        aria-label="Propiedades del archivo"
-        className="max-h-64 shrink-0 space-y-2 overflow-y-auto border-t border-border p-2 text-xs lg:max-h-none lg:w-72 lg:border-l lg:border-t-0"
-      >
-        {file.note && (
-          <p className="rounded-md border border-border px-2 py-1.5">
-            Sincronizada con la nota{' '}
-            <Link href={`/notes?note=${file.note.noteId}`} className="underline">
-              {file.note.title}
-            </Link>
-            . Un cambio aquí entra en ella pendiente de revisión.
-          </p>
-        )}
-
-        <Section id="vault-properties" title="Propiedades">
-          <dl className="space-y-1">
-            {Object.entries(file.frontmatter).map(([key, value]) => (
-              <div key={key} className="flex gap-2">
-                <dt className="w-24 shrink-0 truncate text-muted-foreground">{key}</dt>
-                <dd className="min-w-0 break-words">{Array.isArray(value) ? value.join(', ') : value}</dd>
-              </div>
-            ))}
-            <div className="flex gap-2">
-              <dt className="w-24 shrink-0 text-muted-foreground">Indexado</dt>
-              <dd>{formatTimestamp(file.updatedAt)}</dd>
-            </div>
-          </dl>
-          {file.tags.length > 0 && (
-            <ul className="flex flex-wrap gap-1">
-              {file.tags.map((tag) => (
-                <li key={tag} className="rounded-full border border-border px-2 py-0.5">
-                  #{tag}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-
-        {isNote && (
-          <Section id="vault-backlinks" title={`Enlazan aquí (${file.backlinks.length})`}>
-            <ul className="space-y-0.5">
-              {file.backlinks.map((link) => (
-                <li key={link.id}>
-                  <button type="button" className="truncate text-left underline" title={link.path} onClick={() => onOpen(link.id)}>
-                    {link.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {file.backlinks.length === 0 && <p className="text-muted-foreground">Nada enlaza a esta nota.</p>}
-          </Section>
-        )}
-
-        <Section id="vault-access" title="Acceso de agentes" defaultOpen={false}>
-          <Access key={`${file.id}:${file.visibility}:${file.shares.length}`} file={file} agents={agents} onChanged={onChanged} />
-        </Section>
-
-        {isNote && (
-          <Section id="vault-history" title="Historial" defaultOpen={false}>
-            <Versions
-              key={`${file.id}:${file.hash}`}
-              fileId={file.id}
-              current={file.hash}
-              onRestore={(version) => {
-                change({ baseHash: file.hash, content: version.content.replace(/\r\n/g, '\n') });
-                setEditing(true);
-                toast.info('Versión cargada en el editor: pulsa «Guardar» para restaurarla');
-              }}
-            />
-          </Section>
-        )}
-      </aside>
-    </div>
+      <AsidePanel open={asideOpen} onOpenChange={onAsideChange}>
+        <SideTabs
+          label="Detalles del archivo"
+          tabs={[
+            { id: 'properties', label: 'Propiedades', icon: SlidersHorizontal, content: properties },
+            {
+              id: 'activity',
+              label: 'Actividad',
+              icon: History,
+              content: isNote ? (
+                <VaultTimeline
+                  key={`${file.id}:${file.hash}`}
+                  file={file}
+                  onRestore={(version) => {
+                    change({ baseHash: file.hash, content: version.content.replace(/\r\n/g, '\n') });
+                    setEditing(true);
+                    toast.info('Versión cargada en el editor: pulsa «Guardar» para restaurarla');
+                  }}
+                />
+              ) : (
+                <p className="text-muted-foreground">Los adjuntos no tienen historial.</p>
+              ),
+            },
+            {
+              id: 'links',
+              label: 'Enlaces',
+              icon: Link2,
+              content: isNote ? relations : <p className="text-muted-foreground">Sin enlaces.</p>,
+            },
+          ]}
+        />
+      </AsidePanel>
+    </>
   );
 }
 
@@ -368,52 +443,5 @@ function Access({
         Guardar acceso
       </Button>
     </div>
-  );
-}
-
-function Versions({
-  fileId,
-  current,
-  onRestore,
-}: {
-  fileId: string;
-  current: string;
-  onRestore: (version: VaultVersionDTO) => void;
-}) {
-  const [versions, setVersions] = useState<VaultVersionDTO[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .get<{ versions: VaultVersionDTO[] }>(`/api/vault/files/${fileId}/versions`)
-      .then((data) => !cancelled && setVersions(data.versions))
-      .catch((error) => !cancelled && toast.error(errorText(error)));
-    return () => {
-      cancelled = true;
-    };
-  }, [fileId]);
-
-  if (!versions) return <p className="text-muted-foreground">Cargando…</p>;
-
-  return (
-    <ul className="space-y-1">
-      {versions.map((version) => (
-        <li key={version.number} className="rounded-md border border-border px-2 py-1">
-          <details>
-            <summary className={cn('cursor-pointer', version.hash === current && 'font-medium')}>
-              <History className="mr-1 inline size-3" aria-hidden />v{version.number} · {version.author === 'external' ? 'Cambio externo' : version.author}
-              <span className="block text-[11px] text-muted-foreground">{formatTimestamp(version.createdAt)}</span>
-            </summary>
-            <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2 text-[11px]">{version.content}</pre>
-            {version.hash !== current && (
-              <Button size="sm" variant="ghost" className="h-6 gap-1 px-1 text-[11px]" onClick={() => onRestore(version)}>
-                <RotateCcw className="size-3" />
-                Restaurar
-              </Button>
-            )}
-          </details>
-        </li>
-      ))}
-    </ul>
   );
 }

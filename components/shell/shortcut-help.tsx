@@ -25,7 +25,7 @@ const NOTE_SHORTCUTS = [
   { keys: 'Ctrl Alt N', label: 'Nueva nota' },
   { keys: 'Ctrl Alt W', label: 'Cerrar la pestaña' },
   { keys: 'Ctrl Alt ← →', label: 'Pestaña anterior o siguiente' },
-  { keys: 'Ctrl Alt B / I', label: 'Explorador / propiedades' },
+  { keys: 'Ctrl Alt B / I', label: 'Explorador / panel derecho' },
 ];
 
 /**
