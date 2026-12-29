@@ -12,6 +12,8 @@ Aplica las migraciones `0012_note_favorites` y `0013_vault_index` (solo añaden 
   visto, resolución manual de conflictos y eliminación confirmada hacia `trash/`.
 - Indexado incremental en PostgreSQL con el worker existente, sin modificar los archivos.
 - REST y MCP para agentes: leer lo compartido y **proponer** cambios que aprueba una persona.
+- Pestaña Conexión rediseñada, con dos vías para los agentes (red local y Tailscale):
+  `APP_LAN_URL` y `APP_TAILSCALE_URL`.
 
 ### Cambiado
 

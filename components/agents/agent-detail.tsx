@@ -19,6 +19,7 @@ import {
 import { DelegateDialog, type DelegateTask } from '@/components/agents/delegate-dialog';
 import { NotePermissions } from '@/components/agents/note-permissions';
 import { Switch } from '@/components/ui/switch';
+import type { AgentEndpoint } from '@/lib/agent-endpoints';
 import { scopeLabel } from '@/lib/agent-token';
 import { api } from '@/lib/api-client';
 import { AGENT_TABS, type AgentTab } from '@/lib/agent-tabs';
@@ -43,6 +44,7 @@ export function AgentDetail({
   runs,
   tasks,
   baseUrl,
+  endpoints,
   initialTab,
 }: {
   agent: AgentDTO;
@@ -52,6 +54,7 @@ export function AgentDetail({
   runs: RunDTO[];
   tasks: DelegateTask[];
   baseUrl: string;
+  endpoints: AgentEndpoint[];
   initialTab: AgentTab;
 }) {
   const router = useRouter();
@@ -219,7 +222,7 @@ export function AgentDetail({
         </>,
       )}
 
-      {panel('conexion', <AgentConnection agent={agent} tokens={tokens} baseUrl={baseUrl} />)}
+      {panel('conexion', <AgentConnection agent={agent} tokens={tokens} endpoints={endpoints} currentUrl={baseUrl} />)}
 
       {panel(
         'permisos',

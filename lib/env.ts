@@ -9,6 +9,17 @@ import {
 } from '@/lib/agent-flow/lease';
 import { normalizeOrigin } from '@/lib/origins';
 
+/** Optional bare origin; an empty variable counts as unset. */
+function agentUrl(name: string) {
+  return z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || undefined)
+    .refine((value) => value === undefined || normalizeOrigin(value) !== null, {
+      message: `${name} must be an http(s) origin without a path, e.g. http://host:3000`,
+    });
+}
+
 /**
  * A duration in seconds, read from a string.
  *
@@ -70,6 +81,9 @@ const schema = z.object({
     .refine((entries) => entries.every((entry) => !/\/\/localhost\b/.test(entry)), {
       message: 'APP_EXTRA_ORIGINS must not use "localhost" — use the LAN IP or hostname.',
     }),
+  /** How agents reach this installation, shown in each agent's connection tab. */
+  APP_LAN_URL: agentUrl('APP_LAN_URL'),
+  APP_TAILSCALE_URL: agentUrl('APP_TAILSCALE_URL'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   UPLOADS_DIR: z.string().default('./uploads'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -92,6 +106,8 @@ export function getEnv(): Env {
   const parsed = schema.safeParse({
     APP_BASE_URL: process.env.APP_BASE_URL,
     APP_EXTRA_ORIGINS: process.env.APP_EXTRA_ORIGINS,
+    APP_LAN_URL: process.env.APP_LAN_URL,
+    APP_TAILSCALE_URL: process.env.APP_TAILSCALE_URL,
     DATABASE_URL: process.env.DATABASE_URL,
     UPLOADS_DIR: process.env.UPLOADS_DIR,
     NODE_ENV: process.env.NODE_ENV,

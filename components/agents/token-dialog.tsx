@@ -4,6 +4,7 @@ import { Check, ChevronRight, Copy, KeyRound, Loader2, Plus, TriangleAlert } fro
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { CodeBlock, mcpConfigFor, RoutePicker } from '@/components/agents/connection-parts';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -23,6 +24,7 @@ import {
   scopeLabel,
   type AgentScope,
 } from '@/lib/agent-token';
+import type { AgentEndpoint, AgentRoute } from '@/lib/agent-endpoints';
 import { api } from '@/lib/api-client';
 import { copyText } from '@/lib/clipboard';
 import type { ApiTokenCreatedDTO } from '@/lib/types';
@@ -53,12 +55,14 @@ const DEFAULT_SCOPES: AgentScope[] = [
 export function NewTokenDialog({
   agentId,
   notePermissions,
-  baseUrl,
+  endpoints,
+  initialRoute,
   onCreated,
 }: {
   agentId: string;
   notePermissions: string[];
-  baseUrl: string;
+  endpoints: AgentEndpoint[];
+  initialRoute: AgentRoute;
   onCreated: () => void;
 }) {
   // Only what the agent is permitted can be asked for.
@@ -70,14 +74,14 @@ export function NewTokenDialog({
   const [secret, setSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [mcpCopied, setMcpCopied] = useState<'config' | 'command' | null>(null);
+  const [route, setRoute] = useState<AgentRoute>(initialRoute);
+  const baseUrl = (endpoints.find((item) => item.route === route) ?? endpoints[0]).url;
 
   function reset() {
     setName('default');
     setScopes(defaults);
     setSecret(null);
     setCopied(false);
-    setMcpCopied(null);
   }
 
   function toggleScope(scope: AgentScope, enabled: boolean) {
@@ -108,32 +112,10 @@ export function NewTokenDialog({
     }
   }
 
-  const mcpConfig = secret
-    ? JSON.stringify(
-        {
-          mcpServers: {
-            agentdesk: {
-              type: 'streamable-http',
-              url: `${baseUrl}/api/mcp`,
-              headers: {
-                Authorization: `Bearer ${secret}`,
-              },
-            },
-          },
-        },
-        null,
-        2,
-      )
-    : '';
+  const mcpConfig = secret ? mcpConfigFor(baseUrl, secret) : '';
   const mcpCommand = secret
     ? `curl -N -X POST ${baseUrl}/api/mcp -H "Authorization: Bearer ${secret}" -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}'`
     : '';
-
-  async function copyMcp(value: string, kind: 'config' | 'command') {
-    const ok = await copyText(value);
-    setMcpCopied(ok ? kind : null);
-    toast[ok ? 'success' : 'error'](ok ? 'Configuración MCP copiada' : 'No se pudo copiar');
-  }
 
   return (
     <Dialog
@@ -150,6 +132,7 @@ export function NewTokenDialog({
         className="h-8 gap-1.5 text-xs"
         onClick={() => {
           setScopes(defaults);
+          setRoute(initialRoute);
           setOpen(true);
         }}
       >
@@ -157,7 +140,7 @@ export function NewTokenDialog({
         Crear token
       </Button>
 
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto [&>*]:min-w-0">
         {secret === null ? (
           <>
             <DialogHeader>
@@ -279,43 +262,9 @@ export function NewTokenDialog({
                 </p>
               </div>
 
-              <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
-                <div>
-                  <p className="text-xs font-medium">Conectar por MCP</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    Pega este bloque en la configuración de tu cliente MCP y cambia solo la ruta del
-                    servidor si hace falta.
-                  </p>
-                </div>
-                <div className="relative">
-                  <pre className="max-h-48 overflow-auto rounded-md border border-border bg-background p-2 pr-16 text-[10px] leading-relaxed">
-                    <code className="font-mono">{mcpConfig}</code>
-                  </pre>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="absolute right-2 top-2 h-7 gap-1 px-2 text-[10px]"
-                    onClick={() => void copyMcp(mcpConfig, 'config')}
-                  >
-                    {mcpCopied === 'config' ? <Check className="size-3" /> : <Copy className="size-3" />}
-                    {mcpCopied === 'config' ? 'Copiado' : 'Copiar'}
-                  </Button>
-                </div>
-                <div className="relative">
-                  <pre className="overflow-x-auto rounded-md border border-border bg-background p-2 pr-16 text-[10px] leading-relaxed">
-                    <code className="font-mono">{mcpCommand}</code>
-                  </pre>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="absolute right-2 top-2 h-7 gap-1 px-2 text-[10px]"
-                    onClick={() => void copyMcp(mcpCommand, 'command')}
-                  >
-                    {mcpCopied === 'command' ? <Check className="size-3" /> : <Copy className="size-3" />}
-                    {mcpCopied === 'command' ? 'Copiado' : 'Copiar'}
-                  </Button>
-                </div>
-              </div>
+              <RoutePicker endpoints={endpoints} value={route} onChange={setRoute} />
+              <CodeBlock title="Configuración del cliente MCP" code={mcpConfig} />
+              <CodeBlock title="Probar la conexión MCP" code={mcpCommand} />
             </div>
 
             <DialogFooter>

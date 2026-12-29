@@ -101,6 +101,13 @@ Tres decisiones que conviene conocer:
   reintento silencioso con sus consecuentes duplicados traería más problemas que soluciones. Si
   el receptor es idempotente (n8n lo es por `delivery`), nada impide reintentar por su cuenta.
 
+### Direcciones para los agentes
+
+La pestaña **Conexión** de cada agente ofrece dos vías, red local y Tailscale, y rellena los
+comandos con la que se elija. Se configuran en `.env` con `APP_LAN_URL` y `APP_TAILSCALE_URL`
+(solo el origen, sin ruta). Si faltan, se deducen de `APP_BASE_URL` y `APP_EXTRA_ORIGINS`; si
+tampoco hay nada reconocible, se usa la dirección por la que entraste.
+
 ### Especificación OpenAPI
 
 `GET /api/openapi.json` devuelve la descripción OpenAPI 3.1 de toda la API de agentes, con el
