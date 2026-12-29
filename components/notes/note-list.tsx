@@ -24,7 +24,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -305,6 +305,11 @@ export function NoteList({
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
               <AlertDialogAction
+                className={
+                  pending.action === 'delete'
+                    ? buttonVariants({ variant: 'destructive' })
+                    : undefined
+                }
                 onClick={() =>
                   pending.action === 'delete'
                     ? onDelete(pending.note)

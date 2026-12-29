@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
+import { Loading } from '@/components/shared/states';
 import { Section } from '@/components/notes/section';
 import { Button } from '@/components/ui/button';
 import {
@@ -290,7 +291,7 @@ function OwnNotes({
   if (failed) {
     return <p className="px-2 text-[11px] text-destructive">No se pudieron cargar las notas.</p>;
   }
-  if (!data) return <p className="px-2 text-[11px] text-muted-foreground">Cargando…</p>;
+  if (!data) return <Loading className="px-2 text-[11px]" />;
 
   return (
     <>

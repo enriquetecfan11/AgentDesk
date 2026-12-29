@@ -27,7 +27,7 @@ export function Segmented({
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            'flex-1 whitespace-nowrap rounded px-2 py-1.5 text-[11px] transition-colors sm:py-1',
+            'flex-1 whitespace-nowrap rounded px-2 py-1.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:py-1',
             value === option.value
               ? 'bg-muted font-medium'
               : 'text-muted-foreground hover:bg-muted/60',

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 
+import { buttonVariants } from '@/components/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,7 +40,10 @@ export function ConfirmButton({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancelar</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>{action}</AlertDialogAction>
+          <AlertDialogAction
+            className={action === 'Eliminar' ? buttonVariants({ variant: 'destructive' }) : undefined}
+            onClick={onConfirm}
+          >{action}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

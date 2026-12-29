@@ -3,6 +3,7 @@
 import { Bot, FilePen, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { Loading } from '@/components/shared/states';
 import { Timeline, type TimelineItem } from '@/components/notes/timeline';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api-client';
@@ -106,7 +107,7 @@ export function VaultTimeline({
         </p>
       )}
       {versions === null && !failed ? (
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : (
         <Timeline items={items} />
       )}

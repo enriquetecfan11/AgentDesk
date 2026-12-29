@@ -216,7 +216,7 @@ export function RunDetailLive({
         <>
           {run.error && (
             <AgentPanel title="Error">
-              <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] text-red-600 dark:text-red-400">
+              <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] text-destructive">
                 {run.error}
               </pre>
             </AgentPanel>

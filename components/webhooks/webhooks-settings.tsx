@@ -179,7 +179,7 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
           disabled={toggling}
         />
 
-        <span className={cn('text-[11px]', webhook.active ? 'text-emerald-600 dark:text-emerald-500' : 'text-muted-foreground')}>
+        <span className={cn('text-[11px]', webhook.active ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')}>
           {toggling ? 'guardando…' : webhook.active ? 'activo' : 'en pausa'}
         </span>
 
@@ -209,7 +209,7 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
           <Button
             size="sm"
             variant="ghost"
-            className="size-7 p-0 text-muted-foreground hover:text-red-600"
+            className="size-7 p-0 text-muted-foreground hover:text-destructive"
             onClick={() => setConfirmingDelete(true)}
             disabled={busy}
             aria-label={`Eliminar ${webhook.name}`}
@@ -245,7 +245,7 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
             {webhook.deliveryCount}{' '}
             {webhook.deliveryCount === 1 ? 'entrega' : 'entregas'}
             {webhook.failureCount > 0 && (
-              <span className="text-red-600 dark:text-red-400">
+              <span className="text-destructive">
                 {' '}
                 · {webhook.failureCount} fallidas
               </span>
@@ -255,7 +255,7 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
           </>
         )}
         {webhook.lastError && (
-          <span className="block truncate text-red-600 dark:text-red-400" title={webhook.lastError}>
+          <span className="block truncate text-destructive" title={webhook.lastError}>
             {webhook.lastError}
           </span>
         )}
@@ -272,7 +272,7 @@ function WebhookRow({ webhook }: { webhook: WebhookDTO }) {
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-red-600 text-white hover:bg-red-700"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={(event) => {
                 event.preventDefault();
                 void remove();

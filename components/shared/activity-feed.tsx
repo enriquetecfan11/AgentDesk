@@ -148,7 +148,7 @@ export function ActivityFeed({ entries }: { entries: ActivityDTO[] }) {
             </div>
 
             <div className="min-w-0 flex-1 pb-5 pt-0.5">
-              <p className="text-sm">
+              <p className="break-words text-sm">
                 <span className="font-medium">{entry.actorName}</span>{' '}
                 <span className="text-muted-foreground">{label}</span>
                 {detail && <span className="text-muted-foreground"> «{detail}»</span>}

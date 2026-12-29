@@ -53,6 +53,7 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
+import { EmptyState, ErrorState } from '@/components/shared/states';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useStored } from '@/hooks/use-stored';
@@ -945,14 +946,11 @@ export function NotesWorkspace({
             <Skeleton className="h-4 w-5/6" />
           </div>
         ) : loadError ? (
-          <div role="alert" className="grid flex-1 place-items-center px-6 text-center">
-            <div className="space-y-2">
-              <p className="text-sm text-destructive">{loadError}</p>
-              <Button size="sm" variant="outline" onClick={() => setAttempt((count) => count + 1)}>
-                Reintentar
-              </Button>
-            </div>
-          </div>
+          <ErrorState
+            className="flex-1"
+            message={loadError}
+            onRetry={() => setAttempt((count) => count + 1)}
+          />
         ) : (
           <EmptyPane
             hasNotes={!empty}
@@ -1028,17 +1026,16 @@ function EmptyPane({
   onImport: () => void;
 }) {
   return (
-    <div className="grid flex-1 place-items-center px-6 py-16 text-center">
-      <div className="max-w-sm space-y-3">
-        <h2 className="text-base font-semibold tracking-tight">
-          {hasNotes ? 'Elige una nota' : 'Notas'}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {hasNotes
-            ? 'Selecciona una nota del explorador para leerla o editarla.'
-            : 'Markdown con enlaces [[entre notas]] y backlinks. Empieza en blanco, desde una plantilla o importa un vault.'}
-        </p>
-        <div className="flex items-center justify-center gap-2">
+    <EmptyState
+      className="flex-1"
+      title={hasNotes ? 'Elige una nota' : 'Notas'}
+      description={
+        hasNotes
+          ? 'Selecciona una nota del explorador para leerla o editarla.'
+          : 'Markdown con enlaces [[entre notas]] y backlinks. Empieza en blanco, desde una plantilla o importa un vault.'
+      }
+      action={
+        <>
           <Button size="sm" onClick={onCreate}>
             <FilePlus2 className="mr-1.5 size-4" />
             Nueva nota
@@ -1047,9 +1044,9 @@ function EmptyPane({
             <Upload className="mr-1.5 size-4" />
             Importar
           </Button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }
 

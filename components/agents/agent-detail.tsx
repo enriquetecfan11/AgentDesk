@@ -166,7 +166,7 @@ export function AgentDetail({
         <>
           <AgentPanel title="Ficha">
             <div className="space-y-3 p-3">
-              <p className={cn('text-sm', !agent.description && 'text-muted-foreground')}>
+              <p className={cn('break-words text-sm', !agent.description && 'text-muted-foreground')}>
                 {agent.description ?? 'Sin descripción'}
               </p>
               {agent.capabilities.length > 0 && (
@@ -298,9 +298,9 @@ export function AgentDetail({
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div>
+    <div className="min-w-0">
       <dt className="text-[11px] text-muted-foreground">{label}</dt>
-      <dd>{children}</dd>
+      <dd className="break-words">{children}</dd>
     </div>
   );
 }

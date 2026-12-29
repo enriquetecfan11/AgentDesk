@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 
+import { EmptyState } from '@/components/shared/states';
 import { ProjectNotes } from '@/components/projects/project-notes';
 import { ProjectWorkspace } from '@/components/projects/project-workspace';
 import { ActivityFeed } from '@/components/shared/activity-feed';
@@ -64,9 +65,7 @@ export default async function ProjectDetailPage({
             workspace.
           </p>
           {entries.length === 0 ? (
-            <p className="py-20 text-center text-sm text-muted-foreground">
-              Sin actividad reciente.
-            </p>
+            <EmptyState className="py-20" title="Sin actividad reciente" />
           ) : (
             <ActivityFeed entries={entries} />
           )}

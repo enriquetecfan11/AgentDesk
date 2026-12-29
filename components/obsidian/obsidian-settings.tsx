@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
+import { ErrorState, Loading } from '@/components/shared/states';
 import { ConfirmButton } from '@/components/notes/confirm-button';
 import { FilterSelect } from '@/components/notes/filter-select';
 import { FilePicker } from '@/components/notes/note-sync';
@@ -82,18 +83,14 @@ export function ObsidianSettings({ organization }: { organization: NoteOrganizat
   if (!data) {
     return (
       <SettingsSection title="Obsidian" description={DESCRIPTION}>
-        <div role="status" className="rounded-lg border border-border bg-card p-4 text-xs text-muted-foreground">
-          {failed ? (
-            <span className="flex flex-wrap items-center gap-2">
-              No se pudo cargar el estado de la integración.
-              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => void load()}>
-                Reintentar
-              </Button>
-            </span>
-          ) : (
-            'Cargando…'
-          )}
-        </div>
+        {failed ? (
+          <ErrorState
+            message="No se pudo cargar el estado de la integración."
+            onRetry={() => void load()}
+          />
+        ) : (
+          <Loading />
+        )}
       </SettingsSection>
     );
   }
@@ -150,7 +147,7 @@ export function ObsidianSettings({ organization }: { organization: NoteOrganizat
         role="tablist"
         aria-label="Obsidian"
         onKeyDown={move}
-        className="flex gap-4 overflow-x-auto border-b border-border"
+        className="flex gap-0.5 overflow-x-auto border-b border-border pb-1"
       >
         {TABS.map((item) => (
           <button
@@ -163,10 +160,8 @@ export function ObsidianSettings({ organization }: { organization: NoteOrganizat
             tabIndex={tab === item.id ? 0 : -1}
             onClick={() => setTab(item.id)}
             className={cn(
-              '-mb-px h-9 shrink-0 border-b-2 text-[13px] transition-colors',
-              tab === item.id
-                ? 'border-foreground font-medium text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
+              'h-9 shrink-0 rounded-md px-3 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground sm:h-8',
+              tab === item.id && 'bg-muted font-medium text-foreground',
             )}
           >
             {item.label}
@@ -174,7 +169,7 @@ export function ObsidianSettings({ organization }: { organization: NoteOrganizat
               <span className="ml-1 tabular-nums opacity-70">{data.rules.length}</span>
             )}
             {item.id === 'sync' && data.issues.length > 0 && (
-              <span className="ml-1 tabular-nums text-amber-600 dark:text-amber-400">
+              <span className="ml-1 tabular-nums text-amber-700 dark:text-amber-400">
                 {data.issues.length}
               </span>
             )}
@@ -422,10 +417,10 @@ function SaveState({ status, dirty }: { status: string; dirty: boolean }) {
       </>
     );
   } else if (dirty) {
-    tone = 'text-amber-600 dark:text-amber-400';
+    tone = 'text-amber-700 dark:text-amber-400';
     content = 'Cambios sin guardar';
   } else if (status === 'saved') {
-    tone = 'text-emerald-600 dark:text-emerald-500';
+    tone = 'text-emerald-700 dark:text-emerald-400';
     content = (
       <>
         <Check className="size-3.5" aria-hidden />

@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import { EmptyState, Loading } from '@/components/shared/states';
 import {
   ExplorerButton,
   KnowledgeLayout,
@@ -36,7 +37,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   DropdownMenu,
@@ -358,7 +359,7 @@ export function VaultWorkspace({
 
       <nav aria-label="Explorador del vault" className={cn('min-h-0 flex-1 overflow-y-auto border-t border-border px-1 py-1', busy && 'pointer-events-none opacity-60')} aria-busy={busy}>
         {failed && <p role="alert" className="px-2 text-xs text-destructive">{failed}</p>}
-        {!tree && !failed && <p className="px-2 text-xs text-muted-foreground">Cargando…</p>}
+        {!tree && !failed && <Loading className="px-2" />}
         {results ? (
           <>
             <p className="px-2 py-1 text-[11px] text-muted-foreground">{results.total} resultados</p>
@@ -441,10 +442,14 @@ export function VaultWorkspace({
           </div>
           {view === 'proposals' ? (
             <VaultProposals onChanged={() => void loadTree()} />
+          ) : selectedId ? (
+            <Loading className="m-auto" />
           ) : (
-            <p className="m-auto max-w-sm px-4 text-center text-sm text-muted-foreground">
-              {selectedId ? 'Cargando…' : 'Elige un archivo. Los cambios se escriben en el vault; Git sigue siendo cosa tuya.'}
-            </p>
+            <EmptyState
+              className="m-auto"
+              title="Elige un archivo"
+              description="Los cambios se escriben en el vault; Git sigue siendo cosa tuya."
+            />
           )}
         </section>
       )}
@@ -488,7 +493,7 @@ export function VaultWorkspace({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void remove()}>Eliminar</AlertDialogAction>
+            <AlertDialogAction className={buttonVariants({ variant: 'destructive' })} onClick={() => void remove()}>Eliminar</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

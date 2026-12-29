@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
+import { Loading } from '@/components/shared/states';
 import { ConfirmButton } from '@/components/notes/confirm-button';
 import type { NoteSyncController } from '@/components/notes/use-note-sync';
 import { Button } from '@/components/ui/button';
@@ -26,7 +27,7 @@ const fail = (error: unknown) =>
 export function NoteSync({ controller }: { controller: NoteSyncController }) {
   const { sync, setDialog, send, unlink } = controller;
 
-  if (!sync) return <p className="text-xs text-muted-foreground">Cargando…</p>;
+  if (!sync) return <Loading />;
   if (!sync.enabled) {
     return (
       <p className="text-xs text-muted-foreground">Integración desactivada (se activa en Ajustes).</p>
@@ -198,7 +199,7 @@ function ExportDialog({
         </DialogHeader>
         <Input value={path} onChange={(event) => setPath(event.target.value)} aria-label="Ruta" />
         {moves && sync.link && (
-          <p className="text-xs text-amber-600 dark:text-amber-500">
+          <p className="text-xs text-amber-700 dark:text-amber-400">
             El archivo se moverá desde {VAULT_LABELS[sync.link.vault]} · {sync.link.path}.
           </p>
         )}

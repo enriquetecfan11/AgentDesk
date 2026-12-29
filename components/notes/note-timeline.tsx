@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { Loading } from '@/components/shared/states';
 import { Timeline, type TimelineItem } from '@/components/notes/timeline';
 import { api } from '@/lib/api-client';
 import { VAULT_LABELS, type NoteSyncDTO } from '@/lib/obsidian/types';
@@ -117,7 +118,7 @@ export function NoteTimeline({
         </p>
       )}
       {versions === null && !failed ? (
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : (
         <Timeline items={items} />
       )}

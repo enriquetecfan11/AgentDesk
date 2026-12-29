@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { EmptyState } from '@/components/shared/states';
 import { ActivityFeed } from '@/components/shared/activity-feed';
 import { requireUser } from '@/lib/auth/session';
 import { listActivity } from '@/lib/domain/activity';
@@ -44,7 +45,7 @@ export default async function ActivityPage({
             <Link
               key={filter.value}
               href={filter.value === 'all' ? '/activity' : `/activity?actor=${filter.value}`}
-              aria-current={selected === filter.value}
+              aria-current={selected === filter.value ? 'page' : undefined}
               className={cn(
                 'rounded-md px-2 py-1 text-xs',
                 selected === filter.value
@@ -59,15 +60,11 @@ export default async function ActivityPage({
       </header>
 
       {entries.length === 0 ? (
-        <div className="grid place-items-center px-6 py-24 text-center">
-          <div className="max-w-md space-y-2">
-            <h2 className="text-base font-semibold tracking-tight">Todavía no hay actividad</h2>
-            <p className="text-sm text-muted-foreground">
-              Aquí se registra todo lo que pasa en el workspace: humanos y agentes en la misma
-              cronología.
-            </p>
-          </div>
-        </div>
+        <EmptyState
+          className="py-20"
+          title="Todavía no hay actividad"
+          description="Aquí se registra todo lo que pasa en el workspace: humanos y agentes en la misma cronología."
+        />
       ) : (
         <ActivityFeed entries={entries} />
       )}

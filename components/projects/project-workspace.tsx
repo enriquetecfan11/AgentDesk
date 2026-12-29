@@ -104,7 +104,7 @@ export function ProjectWorkspace({
   const content: Record<ProjectTab, () => ReactNode> = {
     resumen: () => (
       <Scroll>
-        <p className={cn('text-sm', !project.description && 'text-muted-foreground')}>
+        <p className={cn('break-words text-sm', !project.description && 'text-muted-foreground')}>
           {project.description ?? 'Sin descripción'}
         </p>
 
@@ -168,7 +168,7 @@ export function ProjectWorkspace({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-7 text-muted-foreground opacity-0 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
+                  className="size-7 text-muted-foreground hover:text-destructive focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
                   onClick={() =>
                     saveMilestones(
                       project.milestones.filter((_, position) => position !== index),

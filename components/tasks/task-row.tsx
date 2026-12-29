@@ -85,7 +85,7 @@ export function TaskRow({
 
         <span
           className={cn(
-            'truncate text-sm',
+            'min-w-0 truncate text-sm',
             done && 'text-muted-foreground line-through',
             task.status === 'cancelled' && 'text-muted-foreground line-through',
           )}
@@ -133,19 +133,22 @@ export function TaskRow({
           )}
 
           {showProject && task.project && (
-            <span className="hidden items-center gap-1.5 text-xs text-muted-foreground md:inline-flex">
+            <span
+              className="hidden items-center gap-1.5 text-xs text-muted-foreground md:inline-flex"
+              title={task.project.name}
+            >
               <span
-                className="size-2 rounded-[3px]"
+                className="size-2 shrink-0 rounded-[3px]"
                 style={{ background: task.project.color ?? 'hsl(var(--muted-foreground))' }}
               />
-              {task.project.name}
+              <span className="max-w-40 truncate">{task.project.name}</span>
             </span>
           )}
 
           {task.dueDate && (
             <span
               className={cn(
-                'inline-flex items-center gap-1 text-xs',
+                'inline-flex items-center gap-1 whitespace-nowrap text-xs',
                 overdue ? 'font-medium text-destructive' : 'text-muted-foreground',
               )}
             >

@@ -148,7 +148,7 @@ export function BoardCard({
           <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
             {leaseLive && (
               <span
-                className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-600 dark:text-amber-400"
+                className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-700 dark:text-amber-400"
                 title={`Lease de ${task.claimedByAgentName ?? 'un agente'} · ${formatLease(
                   task.leaseSecondsLeft ?? 0,
                 )} restantes`}

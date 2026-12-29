@@ -16,6 +16,8 @@ import { GroupsDialog } from '@/components/agents/groups-dialog';
 import { NewAgentDialog } from '@/components/agents/new-agent-dialog';
 import { FilterSelect } from '@/components/notes/filter-select';
 import { Section } from '@/components/notes/section';
+import { Segmented } from '@/components/shared/segmented';
+import { EmptyState } from '@/components/shared/states';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -33,6 +35,7 @@ import { cn } from '@/lib/utils';
 
 const UNGROUPED = 'none';
 const STATUSES = Object.keys(AGENT_STATUS_META) as AgentDTO['status'][];
+const ALL_STATUSES = 'all';
 
 /** Agents by ecosystem: who exists, what they may do and whether anything is waiting. */
 export function AgentsWorkspace({
@@ -157,29 +160,19 @@ export function AgentsWorkspace({
               className="h-9 pl-7 text-xs sm:h-8"
             />
           </div>
-          <div
-            role="group"
-            aria-label="Filtrar por estado"
-            className="flex gap-px overflow-x-auto rounded-md border border-border p-px"
-          >
-            {[null, ...STATUSES].map((value) => (
-              <button
-                key={value ?? 'all'}
-                type="button"
-                aria-pressed={status === value}
-                onClick={() => setStatus(value)}
-                className={cn(
-                  'flex-1 whitespace-nowrap rounded px-2 py-1 text-[11px] transition-colors',
-                  status === value ? 'bg-muted font-medium' : 'text-muted-foreground hover:bg-muted/60',
-                )}
-              >
-                {value ? AGENT_STATUS_META[value].label : 'Todos'}{' '}
-                <span className="tabular-nums opacity-70">
-                  {value ? matching.filter((agent) => agent.status === value).length : matching.length}
-                </span>
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Filtrar por estado"
+            value={status ?? ALL_STATUSES}
+            onChange={(next) => setStatus(STATUSES.find((value) => value === next) ?? null)}
+            options={[
+              { value: ALL_STATUSES, label: 'Todos', count: matching.length },
+              ...STATUSES.map((value) => ({
+                value,
+                label: AGENT_STATUS_META[value].label,
+                count: matching.filter((agent) => agent.status === value).length,
+              })),
+            ]}
+          />
         </div>
 
         <div className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
@@ -265,14 +258,14 @@ export function AgentsWorkspace({
                         </span>
                         <span className="flex flex-wrap gap-x-2 md:justify-end">
                           {agent.openDelegations > 0 && (
-                            <span className="text-amber-600 dark:text-amber-500">
+                            <span className="text-amber-700 dark:text-amber-400">
                               {agent.openDelegations === 1
                                 ? '1 delegación abierta'
                                 : `${agent.openDelegations} delegaciones abiertas`}
                             </span>
                           )}
                           {agent.activeRuns > 0 && (
-                            <span className="text-emerald-600 dark:text-emerald-500">
+                            <span className="text-emerald-700 dark:text-emerald-400">
                               {agent.activeRuns === 1 ? '1 run activo' : `${agent.activeRuns} runs activos`}
                             </span>
                           )}
@@ -371,24 +364,21 @@ export function AgentsWorkspace({
 
 function EmptyAgents({ hasAgents }: { hasAgents: boolean }) {
   return (
-    <div className="my-3 grid place-items-center rounded-md border border-dashed border-border px-6 py-14 text-center">
-      <div className="max-w-md space-y-2">
-        <Bot className="mx-auto size-5 text-muted-foreground" />
-        <h2 className="text-sm font-medium">
-          {hasAgents ? 'Ninguno coincide' : 'Todavía no hay agentes'}
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          {hasAgents ? (
-            'Cambia o limpia los filtros.'
-          ) : (
-            <>
-              Un agente es una identidad con su propio token y sus scopes. Con él llama a{' '}
-              <code className="font-mono">/api/v1/queue</code> para ver qué tiene pendiente y
-              reporta el trabajo en <code className="font-mono">/api/v1/runs</code>.
-            </>
-          )}
-        </p>
-      </div>
-    </div>
+    <EmptyState
+      className="my-3 rounded-md border border-dashed border-border"
+      icon={Bot}
+      title={hasAgents ? 'Ninguno coincide' : 'Todavía no hay agentes'}
+      description={
+        hasAgents ? (
+          'Cambia o limpia los filtros.'
+        ) : (
+          <>
+            Un agente es una identidad con su propio token y sus scopes. Con él llama a{' '}
+            <code className="break-all font-mono">/api/v1/queue</code> para ver qué tiene pendiente y
+            reporta el trabajo en <code className="break-all font-mono">/api/v1/runs</code>.
+          </>
+        )
+      }
+    />
   );
 }

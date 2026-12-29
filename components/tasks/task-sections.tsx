@@ -3,6 +3,7 @@
 import { AlertTriangle, ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { EmptyState } from '@/components/shared/states';
 import { StatusIcon } from '@/components/tasks/task-icons';
 import { TaskRow } from '@/components/tasks/task-row';
 import type { QuickAction, TaskRowActions } from '@/components/tasks/task-row-actions';
@@ -185,12 +186,7 @@ export function TaskSections({
 
   if (visible.length === 0) {
     return (
-      <div className="grid place-items-center px-6 py-24 text-center">
-        <p className="text-sm font-medium">{emptyTitle}</p>
-        {emptyDescription && (
-          <p className="mt-1 max-w-sm text-sm text-muted-foreground">{emptyDescription}</p>
-        )}
-      </div>
+      <EmptyState className="py-20" title={emptyTitle} description={emptyDescription} />
     );
   }
 

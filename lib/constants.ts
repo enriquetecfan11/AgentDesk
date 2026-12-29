@@ -133,8 +133,8 @@ export const AGENT_STATUS_META: Record<
   AgentStatusValue,
   { label: string; dot: string; text: string }
 > = {
-  active: { label: 'Activo', dot: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-500' },
-  paused: { label: 'En pausa', dot: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-500' },
+  active: { label: 'Activo', dot: 'bg-emerald-500', text: 'text-emerald-700 dark:text-emerald-400' },
+  paused: { label: 'En pausa', dot: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-400' },
   archived: {
     label: 'Archivado',
     dot: 'bg-zinc-400',
@@ -166,12 +166,12 @@ export const DELEGATION_STATUS_META: Record<
   in_progress: {
     label: 'En curso',
     dot: 'bg-amber-500',
-    text: 'text-amber-600 dark:text-amber-500',
+    text: 'text-amber-700 dark:text-amber-400',
   },
   completed: {
     label: 'Completada',
     dot: 'bg-emerald-500',
-    text: 'text-emerald-600 dark:text-emerald-500',
+    text: 'text-emerald-700 dark:text-emerald-400',
   },
   failed: { label: 'Fallida', dot: 'bg-red-500', text: 'text-red-600 dark:text-red-400' },
   rejected: { label: 'Rechazada', dot: 'bg-red-400', text: 'text-red-600 dark:text-red-400' },
@@ -197,11 +197,11 @@ export const RUN_STATUS_META: Record<
   { label: string; dot: string; text: string }
 > = {
   queued: { label: 'En cola', dot: 'bg-zinc-400', text: 'text-muted-foreground' },
-  running: { label: 'Ejecutando', dot: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-500' },
+  running: { label: 'Ejecutando', dot: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-400' },
   succeeded: {
     label: 'Correcta',
     dot: 'bg-emerald-500',
-    text: 'text-emerald-600 dark:text-emerald-500',
+    text: 'text-emerald-700 dark:text-emerald-400',
   },
   failed: { label: 'Fallida', dot: 'bg-red-500', text: 'text-red-600 dark:text-red-400' },
   cancelled: { label: 'Cancelada', dot: 'bg-zinc-300 dark:bg-zinc-600', text: 'text-muted-foreground' },
@@ -216,7 +216,7 @@ export type RunLogLevelValue = (typeof RUN_LOG_LEVELS)[number];
 export const RUN_LOG_LEVEL_META: Record<RunLogLevelValue, { label: string; text: string }> = {
   debug: { label: 'debug', text: 'text-muted-foreground' },
   info: { label: 'info', text: 'text-foreground' },
-  warn: { label: 'warn', text: 'text-amber-600 dark:text-amber-500' },
+  warn: { label: 'warn', text: 'text-amber-700 dark:text-amber-400' },
   error: { label: 'error', text: 'text-red-600 dark:text-red-400' },
 };
 
@@ -248,13 +248,13 @@ export const TASK_AUTONOMY_META: Record<
     label: 'Trabaja y pide permiso',
     hint: 'Avanza la tarea, pero delegar, ejecutar, enviar o borrar espera tu visto bueno.',
     dot: 'bg-amber-500',
-    text: 'text-amber-600 dark:text-amber-500',
+    text: 'text-amber-700 dark:text-amber-400',
   },
   autonomous_low_risk: {
     label: 'Autónomo en lo de bajo riesgo',
     hint: 'También crea subtareas sin avisar. Lo que sale de AgentDesk sigue pidiendo permiso.',
     dot: 'bg-emerald-500',
-    text: 'text-emerald-600 dark:text-emerald-500',
+    text: 'text-emerald-700 dark:text-emerald-400',
   },
 };
 
@@ -263,7 +263,7 @@ export type RiskLevelValue = (typeof RISK_LEVELS)[number];
 
 export const RISK_META: Record<RiskLevelValue, { label: string; dot: string; text: string }> = {
   low: { label: 'Bajo', dot: 'bg-zinc-400', text: 'text-muted-foreground' },
-  medium: { label: 'Medio', dot: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-500' },
+  medium: { label: 'Medio', dot: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-400' },
   high: { label: 'Alto', dot: 'bg-red-500', text: 'text-red-600 dark:text-red-400' },
 };
 
@@ -280,11 +280,11 @@ export const APPROVAL_STATUS_META: Record<
   ApprovalStatusValue,
   { label: string; dot: string; text: string }
 > = {
-  pending: { label: 'Esperando', dot: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-500' },
+  pending: { label: 'Esperando', dot: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-400' },
   approved: {
     label: 'Aprobada',
     dot: 'bg-emerald-500',
-    text: 'text-emerald-600 dark:text-emerald-500',
+    text: 'text-emerald-700 dark:text-emerald-400',
   },
   rejected: { label: 'Rechazada', dot: 'bg-red-500', text: 'text-red-600 dark:text-red-400' },
   // Caducada se lee como rechazada: se pinta con el mismo peso, no como un

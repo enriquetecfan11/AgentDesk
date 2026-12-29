@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { EmptyState } from '@/components/shared/states';
 import { formatDuration } from '@/components/runs/format';
 import { ScopeChip } from '@/components/shared/scope-chip';
 import { Segmented } from '@/components/shared/segmented';
@@ -114,7 +115,7 @@ export function RunsWorkspace({
               router.replace(url({ agentId: value === ALL ? undefined : value }))
             }
           >
-            <SelectTrigger className="h-8 w-full text-xs sm:w-48" aria-label="Filtrar por agente">
+            <SelectTrigger className="h-9 w-full text-xs sm:h-8 sm:w-48" aria-label="Filtrar por agente">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -145,19 +146,18 @@ export function RunsWorkspace({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="my-3 grid place-items-center rounded-md border border-dashed border-border px-6 py-14 text-center">
-          <div className="max-w-md space-y-2">
-            <PlayCircle className="mx-auto size-5 text-muted-foreground" />
-            <h2 className="text-sm font-medium">
-              {runs.length === 0 && !agentId && !taskId ? 'Todavía no hay runs' : 'Ninguno coincide'}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Un agente abre un run con <code className="font-mono">POST /api/v1/runs</code>, escribe
-              en <code className="font-mono">/logs</code> y lo cierra con{' '}
+        <EmptyState
+          className="my-3 rounded-md border border-dashed border-border"
+          icon={PlayCircle}
+          title={runs.length === 0 && !agentId && !taskId ? 'Todavía no hay runs' : 'Ninguno coincide'}
+          description={
+            <>
+              Un agente abre un run con <code className="break-all font-mono">POST /api/v1/runs</code>,
+              escribe en <code className="font-mono">/logs</code> y lo cierra con{' '}
               <code className="font-mono">PATCH</code>. Aquí aparecen en vivo.
-            </p>
-          </div>
-        </div>
+            </>
+          }
+        />
       ) : (
         <div className="my-3 overflow-hidden rounded-md border border-border">
           <div

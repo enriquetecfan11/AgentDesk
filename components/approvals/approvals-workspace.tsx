@@ -4,6 +4,7 @@ import { ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { EmptyState } from '@/components/shared/states';
 import { ApprovalDetail } from '@/components/approvals/approval-detail';
 import { formatCountdown } from '@/components/approvals/countdown';
 import { ScopeChip } from '@/components/shared/scope-chip';
@@ -130,7 +131,7 @@ export function ApprovalsWorkspace({
               router.replace(url({ agentId: value === ALL ? undefined : value, id: null }))
             }
           >
-            <SelectTrigger className="h-8 w-full text-xs sm:ml-auto sm:w-48" aria-label="Filtrar por agente">
+            <SelectTrigger className="h-9 w-full text-xs sm:ml-auto sm:h-8 sm:w-48" aria-label="Filtrar por agente">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -155,18 +156,15 @@ export function ApprovalsWorkspace({
           )}
         >
           {filtered.length === 0 ? (
-            <div className="space-y-2 px-6 py-14 text-center">
-              <ShieldCheck className="mx-auto size-5 text-muted-foreground" />
-              <h2 className="text-sm font-medium">
-                {approvals.length === 0 && !agentId && !taskId
+            <EmptyState
+              icon={ShieldCheck}
+              title={
+                approvals.length === 0 && !agentId && !taskId
                   ? 'Todavía no te han pedido nada'
-                  : 'Ninguna coincide'}
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Cuando un agente quiera delegar, ejecutar o enviar algo, aparecerá aquí y no pasará
-                nada hasta que tú decidas.
-              </p>
-            </div>
+                  : 'Ninguna coincide'
+              }
+              description="Cuando un agente quiera delegar, ejecutar o enviar algo, aparecerá aquí y no pasará nada hasta que tú decidas."
+            />
           ) : (
             <ul className="divide-y divide-border border-b border-border">
               {filtered.map((approval) => {

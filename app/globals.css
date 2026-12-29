@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
   --background: 0 0% 100%;
   --foreground: 224 15% 12%;
   --card: 0 0% 100%;
@@ -32,6 +33,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: 228 14% 8.5%;
   --foreground: 224 12% 90%;
   --card: 228 13% 10.5%;
@@ -160,6 +162,14 @@
     height: 100%;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
+  /* Plain links and buttons ease between states, as the Button component does. */
+  a,
+  button,
+  summary {
+    transition-property: color, background-color, border-color, opacity;
+    transition-duration: 150ms;
+  }
+
   ::selection {
     background: hsl(var(--accent) / 0.25);
   }

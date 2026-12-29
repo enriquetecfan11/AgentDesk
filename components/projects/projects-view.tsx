@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
+import { EmptyState } from '@/components/shared/states';
 import { ProjectMenu, useProjectActions } from '@/components/projects/project-actions';
 import { ProjectDialog, type ProjectFormValues } from '@/components/projects/project-dialog';
 import { ProjectProgress } from '@/components/projects/project-progress';
@@ -87,13 +88,11 @@ export function ProjectsView({ initialProjects }: { initialProjects: ProjectDTO[
       </header>
 
       {projects.length === 0 ? (
-        <div className="grid place-items-center px-6 py-24 text-center">
-          <p className="text-sm font-medium">Crea tu primer proyecto</p>
-          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-            Un proyecto agrupa tareas, notas e hitos bajo un mismo objetivo. Las tareas sin proyecto
-            viven sueltas y aparecen en el Inbox.
-          </p>
-        </div>
+        <EmptyState
+          className="py-20"
+          title="Crea tu primer proyecto"
+          description="Un proyecto agrupa tareas, notas e hitos bajo un mismo objetivo. Las tareas sin proyecto viven sueltas y aparecen en el Inbox."
+        />
       ) : (
         <ul className="border-y border-border">
           {visible.map((project) => (
